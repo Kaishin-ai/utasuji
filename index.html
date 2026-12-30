@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>うたすじ</title>
+<meta name="claude:search" content="手持ちの曲を読み込み、歌いながら音程を確認できる個人用のカラオケ採点アプリ。原曲から歌メロの線を取り出し、マイクの声の線を重ねて表示し、歌い終わると素点とボーナス、ビブラートやしゃくりなどのテクニック、苦手なフレーズを示す。YouTubeの動画に合わせて歌う機能もある。赤い帯と白い譜面の画面。カラオケ採点、ボイストレーニング、ピッチ練習。">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <h1>うたすじ</h1>
+    <nav aria-label="画面">
+      <button data-view="sing" aria-current="page">うたう</button>
+      <button data-view="result">採点</button>
+      <button data-view="songs">曲</button>
+      <button data-view="log">きろく</button>
+    </nav>
+  </div>
+</header>
+
+<main id="sing">
+  <section class="top">
+    <div class="in">
+      <div class="titles"><h2 id="title">練習曲「はじめの一節」</h2><p id="sub">内蔵のオリジナル曲</p></div>
+      <div class="live" aria-live="off">
+        <div><span>いまの声</span><b id="nowNote">－</b></div>
+        <div><span>お手本</span><b id="refNote">－</b></div>
+        <div><span>ずれ</span><b id="cents">－</b></div>
+        <div class="big"><span>音程正確率</span><b id="rate">－</b></div>
+      </div>
+    </div>
+  </section>
+  <div id="video" hidden><div id="ytp"></div></div>
+  <section class="stage">
+    <canvas id="roll" aria-label="音程の譜面。横に引っぱると位置を動かせます"></canvas>
+    <div id="call" aria-hidden="true"></div>
+    <div id="lyric" hidden><p id="lyNow"></p><p id="lyNext"></p><button id="stamp" hidden>次の行へ</button></div>
+    <div class="mini"><canvas id="map" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="再生位置"></div>
+  </section>
+  <section class="in ctl">
+    <p id="msg" role="status" hidden></p>
+    <div class="main">
+      <button id="go" class="go">うたって採点</button>
+      <button id="play">聴くだけ</button>
+      <button id="prac">マイクで練習</button>
+    </div>
+    <div class="row loop">
+      <button id="prevP" aria-label="前のフレーズ">前へ</button>
+      <button id="loop" aria-pressed="false">フレーズをくり返す</button>
+      <button id="nextP" aria-label="次のフレーズ">次へ</button>
+    </div>
+    <div class="knobs">
+      <label for="gvo"><span>原曲の歌声 <output id="gvoO"></output></span><input id="gvo" type="range" min="0" max="100" step="5"></label>
+      <label for="vol"><span>曲の音量 <output id="volO"></output></span><input id="vol" type="range" min="0" max="100" step="5"></label>
+      <div class="key"><span>キー<small id="noKey" hidden>動画では変更不可</small></span><div><button id="keyD" aria-label="キーを下げる">－</button><output id="keyO">原曲</output><button id="keyU" aria-label="キーを上げる">＋</button></div></div>
+      <label for="tol"><span>判定</span><select id="tol"><option value="0.7">やさしい（±70セント）</option><option value="0.5">ふつう（±50セント）</option><option value="0.3">きびしい（±30セント）</option></select></label>
+    </div>
+    <details>
+      <summary>イヤホンと遅れの設定</summary>
+      <label class="chk" for="spk"><input id="spk" type="checkbox"> スピーカーで鳴らす（曲の音がマイクに入るのを抑える。採点の正確さは落ちます）</label>
+      <label for="lag"><span>マイクの遅れ <output id="lagO"></output></span><input id="lag" type="range" min="-100" max="600" step="10"></label>
+      <p>有線イヤホンがいちばん正確です。遅れは採点のたびに歌声から測り直して、自動で保存します。</p>
+    </details>
+  </section>
+</main>
+
+<main id="result" hidden></main>
+
+<main id="songs" hidden>
+  <div class="in">
+    <h2>曲を入れる</h2>
+    <p>端末にある音楽ファイル（MP3・M4A・WAVなど）を選びます。曲はこのブラウザの中だけに保存され、外部には送られません。</p>
+    <fieldset id="voice"><legend>歌っている人の声</legend>
+      <label><input type="radio" name="voice" value="male"> 男性</label><label><input type="radio" name="voice" value="female"> 女性</label><label><input type="radio" name="voice" value="auto" checked> 混在・不明</label>
+    </fieldset>
+    <label class="file go" for="file">音楽ファイルを選ぶ<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
+    <div id="work" hidden><p id="workT" role="status"></p><progress id="workP" max="1" value="0"></progress></div>
+    <h2>YouTubeから選ぶ</h2>
+    <form id="ytForm"><label for="ytUrl"><span>動画のURL</span></label><div class="url"><input id="ytUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"><button>開く</button></div></form>
+    <p id="ytNo" hidden>claude.ai上のこのページでは、YouTubeの動画を表示できません。同じアプリを別の場所に置いた「YouTube対応版」で使えます。</p>
+    <label class="file" id="impL" for="imp">お手本データを読み込む<input id="imp" type="file" accept=".json,application/json"></label>
+    <h2>保存した曲</h2>
+    <ul id="list"></ul>
+    <section id="edit">
+      <h2 id="editH">いまの曲の調整</h2>
+      <div id="editIn">
+        <label for="sens"><span>歌メロの拾い方</span><select id="sens"><option value="0.5">多めに拾う（歌が抜けるとき）</option><option value="0.65">ふつう</option><option value="0.9">少なめに拾う（伴奏まで拾うとき）</option></select></label>
+        <label for="voice2"><span>声の高さ</span><select id="voice2"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
+        <div id="own" class="sub">
+        <button id="redo">この設定でメロディーを取り直す</button>
+        <label class="file" for="stem">歌だけの音源を使って取り直す<input id="stem" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
+        <p>歌と伴奏を分離した「歌だけ」のファイルがあれば、お手本の線がずっと正確になります。原曲と長さをそろえてください。</p>
+        </div>
+        <div id="ytIn" class="sub" hidden>
+          <h3>お手本を作る</h3>
+          <p>動画の音はアプリから直接読めないので、次のどちらかでお手本の線を作ります。</p>
+          <label class="file" for="ytRef">同じ曲の音楽ファイルから作る<input id="ytRef" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
+          <label class="chk" for="isStem"><input id="isStem" type="checkbox"> 歌だけの音源を使う</label>
+          <button id="capB">再生中のタブの音から作る</button>
+          <p id="capNo" hidden>タブの音から作れるのは、PCのChromeとEdgeだけです。PCで作ったお手本データを読み込んでください。</p>
+          <p>タブの音は、動画を1回通して再生しながら解析します。残すのはメロディーの線だけで、音は保存しません。</p>
+          <div class="off"><span>お手本の位置</span><button data-off="-0.5" aria-label="0.5秒早く">－0.5</button><button data-off="-0.05" aria-label="0.05秒早く">－0.05</button><output id="offO"></output><button data-off="0.05" aria-label="0.05秒遅く">＋0.05</button><button data-off="0.5" aria-label="0.5秒遅く">＋0.5</button></div>
+          <button id="exp">お手本データを書き出す</button>
+          <p>PCで作ったデータをAirDropなどでiPhoneへ送り、「お手本データを読み込む」で開けます。</p>
+        </div>
+      </div>
+      <label for="ly"><span>歌詞</span><textarea id="ly" rows="7" placeholder="1行ずつ貼り付け。[00:12.50] の形の時刻つき歌詞（LRC）も使えます"></textarea></label>
+      <button id="lySave">歌詞を保存</button>
+      <p>時刻のない歌詞は、再生中に「次の行へ」を押すと、その時刻を覚えます。</p>
+    </section>
+  </div>
+</main>
+
+<main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
+
+<script src="dsp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
