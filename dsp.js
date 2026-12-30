@@ -38,7 +38,7 @@
     for (let i = 0; i < W; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / W);
     const top = Math.min(N / 2 - 2, Math.floor(5200 / sr * N)), mag = new Float32Array(top + 2), pk = new Float32Array(top + 2), cum = new Float64Array(top + 3);
     const STEP = .2, B = Math.floor((hz2m(hi) - hz2m(lo)) / STEP) + 1, H = 10, m0 = hz2m(lo);
-    const pos = new Float32Array(B * H), sub = new Float32Array(B * H), wt = Array.from({ length: H }, (_, h) => .84 ** h), prior = new Float32Array(B);
+    const pos = new Float32Array(B * H), sub = new Float32Array(B * H), wt = Array.from({ length: H }, (_, h) => (stem ? .84 : .9) ** h), prior = new Float32Array(B);
     for (let b = 0; b < B; b++) {
       const f = m2hz(m0 + b * STEP) / sr * N, z = (m0 + b * STEP - center) / 13;
       prior[b] = stem ? 1 : Math.exp(-.5 * z * z);
@@ -47,6 +47,7 @@
     const at = x => { if (x >= top) return 0; const i = x | 0, a = x - i; return pk[i] * (1 - a) + pk[i + 1] * a; };
     const sal = new Float32Array(frames * B), peak = new Float32Array(frames), level = new Float32Array(frames);
     let em = 0, es = 0;
+    const K = top + 2, spec = new Float32Array(frames * K);
     for (let t = 0; t < frames; t++) {
       re.fill(0); im.fill(0);
       const s0 = t * hop - (W >> 1);
@@ -59,9 +60,17 @@
         const M = Math.hypot(lr + rr, li + ri) / 2, S = Math.hypot(lr - rr, li - ri) / 2;
         em += M * M; es += S * S;
         const v = stem ? M + S : Math.max(0, M - 1.2 * S);
-        e += v * v; mag[k] = Math.sqrt(v);
+        e += v * v; spec[t * K + k] = Math.sqrt(v);
       }
       level[t] = Math.sqrt(e);
+      if (progress && t % 200 === 0) progress(t / frames * .4);
+    }
+    /* 伴奏を抑える: 前にも後にも同じ高さで鳴り続ける成分は楽器とみなして引く(声は揺れるので残る) */
+    const Q = 8, beta = stem ? 0 : .85, past = new Float64Array(K), next = new Float64Array(K);
+    for (let t = 1; t <= Q && t < frames; t++) for (let k = 0; k < K; k++) next[k] += spec[t * K + k];
+    for (let t = 0; t < frames; t++) {
+      const o0 = t * K; for (let k = 1; k < K; k++) mag[k] = Math.max(0, spec[o0 + k] - beta * Math.min(past[k], next[k]) / Q);
+      for (let k = 0; k < K; k++) { past[k] += spec[o0 + k]; if (t >= Q) past[k] -= spec[o0 - Q * K + k]; if (t + 1 < frames) next[k] -= spec[o0 + K + k]; if (t + Q + 1 < frames) next[k] += spec[o0 + (Q + 1) * K + k]; }
       cum[0] = 0; mag[0] = 0; for (let k = 0; k <= top + 1; k++) cum[k + 1] = cum[k] + mag[k];
       for (let k = 0; k <= top + 1; k++) { const a = Math.max(0, k - 14), b = Math.min(top + 1, k + 14); pk[k] = Math.max(0, mag[k] - 1.15 * (cum[b + 1] - cum[a]) / (b - a + 1)); }
       let best = 0;
@@ -71,20 +80,24 @@
         s = Math.max(0, s) * prior[b]; sal[t * B + b] = s; if (s > best) best = s;
       }
       peak[t] = best;
-      if (progress && t % 200 === 0) progress(t / frames * .85);
+      if (progress && t % 200 === 0) progress(.4 + t / frames * .45);
     }
-    const ref = quant(peak, .8) || 1, thr = stem ? .22 : clamp(split(peak) / ref * (opt.sens || .65), .3, .7), loud = quant(level, .9) * (stem ? .03 : .05);
+    /* 歌の大きさは場所で変わる(Aメロは小さく、サビは大きい)。前後8秒の強さを基準にし、曲全体の基準の3割より下には下げない */
+    const ref = quant(peak, .8) || 1, near = local(peak, 400, .8), loud = quant(level, .9) * .03;
+    const rel = new Float32Array(frames); for (let t = 0; t < frames; t++) { near[t] = stem ? ref : Math.max(ref * 0.3, near[t] ** .8 * ref ** .2); rel[t] = peak[t] / near[t]; }
+    const thr = stem ? .22 : clamp(split(rel) * (opt.sens || .65), .25, .7);
     // ビタビ: 状態 0..B-1 = 有声, B = 無声
-    const back = new Int16Array(frames * (B + 1)); let prev = new Float32Array(B + 1), cur = new Float32Array(B + 1);
+    const back = new Int16Array(frames * (B + 1)), line = th => {
+    let prev = new Float32Array(B + 1), cur = new Float32Array(B + 1);
     const D = 9, slide = .035, jump = .75, onoff = .7;
     for (let t = 0; t < frames; t++) {
       let gb = 0; for (let b = 1; b < B; b++) if (prev[b] > prev[gb]) gb = b;
-      const quiet = level[t] < loud, o = t * (B + 1);
+      const quiet = level[t] < loud, o = t * (B + 1), nr = near[t];
       for (let b = 0; b < B; b++) {
         let bs = prev[gb] - jump, bi = gb;
         if (prev[B] - onoff > bs) { bs = prev[B] - onoff; bi = B; }
         for (let d = -D; d <= D; d++) { const j = b + d; if (j < 0 || j >= B) continue; const s = prev[j] - slide * Math.abs(d); if (s > bs) { bs = s; bi = j; } }
-        cur[b] = bs + (quiet ? -1 : Math.min(1.6, sal[t * B + b] / ref) - thr); back[o + b] = bi;
+        cur[b] = bs + (quiet ? -1 : Math.min(1.6, sal[t * B + b] / nr) - th); back[o + b] = bi;
       }
       if (prev[gb] - onoff > prev[B]) { cur[B] = prev[gb] - onoff; back[o + B] = gb; } else { cur[B] = prev[B]; back[o + B] = B; }
       let mx = -1e9; for (let b = 0; b <= B; b++) if (cur[b] > mx) mx = cur[b];
@@ -99,8 +112,12 @@
     }
     const n = Math.ceil(L.length / sr * FPS), f0 = new Float32Array(n).fill(NaN);
     for (let i = 0; i < n; i++) { const a = i >> 1; if (a >= frames) break; f0[i] = i & 1 && a + 1 < frames && Math.abs(slow[a + 1] - slow[a]) < 1 ? (slow[a] + slow[a + 1]) / 2 : slow[a]; }
+    return stem ? f0 : tidy(f0); };
+    /* 前奏のベースなど、歌の高さから13半音以上はなれて孤立した区間は歌とみなさない */
+    const tidy = y => { const m = median(y.filter(p => p === p)); let a = -1, z = 0; for (let i = 0; i <= y.length + 40; i++) { if (y[i] === y[i]) { if (a < 0) a = i; z = i; } else if (a >= 0 && i - z > 40) { if (Math.abs(median(y.subarray(a, z + 1).filter(p => p === p)) - m) > 13) y.fill(NaN, a, z + 1); a = -1; } } return y; };
+    const f0 = line(thr), alts = opt.alts ? [line(Math.max(.12, thr - .14)), f0, line(thr + .14)] : null;
     if (progress) progress(.97);
-    return { f0, mono: es < em * 1e-3, ...segment(f0) };
+    return { f0, alts, mono: es < em * 1e-3, ...segment(f0) };
   }
 
   /* 0.4秒でならした強さを2群に分ける境目(大津の方法) */
@@ -110,6 +127,12 @@
     let tot = 0, all = 0; h.forEach((c, i) => { tot += c; all += c * i; }); let a = 0, sa = 0, best = -1, at = 0;
     for (let i = 0; i < 63; i++) { a += h[i]; sa += h[i] * i; if (!a || a === tot) continue; const d = sa / a - (all - sa) / (tot - a), v = a * (tot - a) * d * d; if (v > best) { best = v; at = i + 1; } }
     return at / 63 * hi;
+  }
+
+  /* 前後w コマの範囲での分位点(0.5秒おきに求めて間をつなぐ) */
+  function local(x, w, q) {
+    const n = x.length, y = new Float32Array(n), S = 25, k = []; for (let t = 0; t < n + S; t += S) k.push(quant(x.subarray(Math.max(0, Math.min(t, n - 1) - w), Math.min(n, t + w)), q));
+    for (let t = 0; t < n; t++) { const i = Math.floor(t / S), a = t / S - i; y[t] = k[i] * (1 - a) + (k[i + 1] ?? k[i]) * a; } return y;
   }
 
   /* 音程の線 → 音符 → フレーズ */

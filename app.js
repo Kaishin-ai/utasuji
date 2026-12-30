@@ -38,7 +38,7 @@ function work(op, a, onp) {
   if (wk === false) return local();
   return new Promise((ok, ng) => {
     try {
-      if (!wk) { wk = new Worker('worker.js'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
+      if (!wk) { wk = new Worker('worker.js?v=6'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
       const id = ++wid; jobs.set(id, { ok, ng, onp, local }); wk.postMessage({ id, op, a });
     } catch { wk = false; local().then(ok, ng); }
   });
@@ -50,7 +50,7 @@ const busy = (t, p) => { $('work').hidden = !t; if (t) { $('workT').textContent 
 let song = null, ref = null, pos = 0, result = null, loading = 0;
 const decode = ab => new Promise((ok, ng) => { const p = new OfflineAudioContext(2, 44100, 44100).decodeAudioData(ab, ok, ng); p?.catch?.(ng); });
 async function down16(buf) { const o = new OfflineAudioContext(2, Math.ceil(buf.duration * 16000), 16000), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(); const r = await o.startRendering(); return [r.getChannelData(0).slice(), r.getChannelData(1).slice()]; }
-async function melody(buf, opt, label) { busy('音を整えています'); const [L, R] = await down16(buf); busy(label, 0); return work('extract', { L, R, sr: 16000, opt }, p => busy(label, p)); }
+async function melody(buf, opt, label) { busy('音を整えています'); const [L, R] = await down16(buf); busy(label, 0); return work('extract', { L, R, sr: 16000, opt: { ...opt, alts: true } }, p => busy(label, p)); }
 
 async function addFile(file) {
   halt();
@@ -59,13 +59,13 @@ async function addFile(file) {
     try { buf = await decode(data.slice(0)); } catch { throw new Error('このファイルは再生できません。Apple MusicやSpotifyなど、配信サービスのダウンロード曲は保護されていて読み込めません。購入した曲やCDから取り込んだファイルを選んでください。'); }
     const voice = document.querySelector('[name=voice]:checked').value, r = await melody(buf, { voice }, '歌のメロディーを探しています');
     if (!r.notes.length) throw new Error('歌のメロディーが見つかりませんでした。別の音源で試してください。');
-    const s = { id: 's' + Date.now(), name: file.name.replace(/\.[^.]+$/, ''), data, voice, sens: '0.65', ref: r, ly: [], k: 0, dur: buf.duration, added: Date.now(), buf };
+    const s = { id: 's' + Date.now(), name: file.name.replace(/\.[^.]+$/, ''), data, voice, ref: r, ly: [], k: 0, dur: buf.duration, added: Date.now(), buf };
     const ok = await putSong(s); await use(s); show('sing');
     say(r.mono ? 'モノラルの音源なので、原曲の歌声を小さくする機能は使えません。' : ok ? '' : 'この環境では曲を保存できません。ページを閉じると消えます。');
   } catch (e) { busy(e.message, 0); $('workP').hidden = true; drawList(); return; }
   $('workP').hidden = false; busy('');
 }
-function demoSong() { const m = mem.get('demo'); if (m) return m; const s = { id: 'demo', name: '練習曲「はじめの一節」', demo: true, ref: null, ly: [], k: set.demoK, voice: 'auto', sens: '0.65' }; const d = D.demo(32000), b = new AudioBuffer({ numberOfChannels: 2, length: d.L.length, sampleRate: 32000 }); b.copyToChannel(d.L, 0); b.copyToChannel(d.R, 1); s.buf = b; s.ref = d.ref; s.dur = b.duration; mem.set('demo', s); return s; }
+function demoSong() { const m = mem.get('demo'); if (m) return m; const s = { id: 'demo', name: '練習曲「はじめの一節」', demo: true, ref: null, ly: [], k: set.demoK, voice: 'auto' }; const d = D.demo(32000), b = new AudioBuffer({ numberOfChannels: 2, length: d.L.length, sampleRate: 32000 }); b.copyToChannel(d.L, 0); b.copyToChannel(d.R, 1); s.buf = b; s.ref = d.ref; s.dur = b.duration; mem.set('demo', s); return s; }
 
 async function use(s) {
   halt(); const my = ++loading;
@@ -73,7 +73,7 @@ async function use(s) {
   song = s; result = null; pos = 0; set.last = s.id; keep(); applyKey(); clearVoice(); loopOn(false);
   $('title').textContent = s.name; if (s.yt) subYt(); else $('sub').textContent = s.demo ? '内蔵のオリジナル曲。好きな曲は「曲」から入れます' : `${mmss(s.dur * FPS)}　音符 ${s.ref.notes.length}　フレーズ ${s.ref.phrases.length}`;
   const first = s.ref.notes[0]; pos = first ? Math.max(0, first.a / FPS - 3) : 0; if (s.demo) pos = 1.4;
-  $('editIn').hidden = !!s.demo; $('editH').textContent = `「${s.name}」の調整`; $('sens').value = s.sens; $('voice2').value = s.voice; $('ly').value = lyText(s.ly);
+  $('editIn').hidden = !!s.demo; $('editH').textContent = `「${s.name}」の調整`; $('voice2').value = s.voice; $('ly').value = lyText(s.ly);
   $('gvo').disabled = !!s.ref.mono || !!s.yt; $('own').hidden = $('voiceL').hidden = !!s.yt; $('ytIn').hidden = $('premium').hidden = !s.yt; $('mkVoice').value = s.voice; maker(!!s.yt && !s.ref.notes.length); cap = null; $('video').hidden = !s.yt; $('noKey').hidden = !s.yt; if (s.yt) offShow(); else yt.leave(); drawResult(); drawLyric(true); dirty = true;
   if (s.yt) { buttons(true); say('動画を開いています'); try { await yt.open(s); if (my !== loading) return; say(''); buttons(false); knobs(); } catch (e) { if (my === loading) say(e.message); } return; }
   if (!s.buf) { buttons(true); say('曲を開いています'); try { s.buf = await decode(s.data.slice(0)); if (my === loading) say(''); } catch { if (my === loading) say('曲を開けませんでした。「曲」からもう一度入れてください。'); return; } }
@@ -84,6 +84,7 @@ const buttons = off => { ['go', 'play', 'prac'].forEach(i => $(i).disabled = off
 /* キー */
 let range = [55, 76];
 function applyKey() {
+  amtShow();
   const k = song.k || 0, r = song.ref; ref = r;
   if (song.yt) {                                  // お手本を動画の時間軸へずらす
     const o = Math.round((song.off || 0) * FPS), n = Math.ceil((song.dur || 600) * FPS), f0 = new Float32Array(n).fill(NaN); r.f0.forEach((p, i) => { if (i + o >= 0 && i + o < n) f0[i + o] = p; });
@@ -127,7 +128,7 @@ async function openMic() {
   const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !!set.spk, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
   const src = ctx.createMediaStreamSource(st), mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination); let node;
   const got = (d, t) => heard(d, t);
-  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js'); ctx.tapOK = true; } node = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' }); node.port.onmessage = e => got(e.data.d, e.data.t); }
+  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js?v=6'); ctx.tapOK = true; } node = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' }); node.port.onmessage = e => got(e.data.d, e.data.t); }
   catch { node = ctx.createScriptProcessor(1024, 1, 1); node.onaudioprocess = e => got(e.inputBuffer.getChannelData(0).slice(), ctx.currentTime - 1024 / ctx.sampleRate); }
   src.connect(node); node.connect(mute); mic = { st, src, node };
   st.getAudioTracks()[0].onended = () => { if (run?.mic) stop(); };
@@ -247,7 +248,7 @@ const subYt = () => $('sub').textContent = `YouTube${song.dur ? '　' + mmss(son
 const offShow = () => $('offO').textContent = `${(song.off || 0) >= 0 ? '＋' : '－'}${Math.abs(song.off || 0).toFixed(2)}秒`;
 function nudge(d) { halt(); song.off = +((song.off || 0) + d).toFixed(2); song.synced = true; result = null; applyKey(); clearVoice(); offShow(); putSong(song); }
 const vid = u => (u.trim().match(/(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/) || u.trim().match(/^([\w-]{11})$/))?.[1];
-async function ytSong(v, name) { const id = 'y' + v; let s = song?.id === id ? song : await getSong(id); if (!s) { s = { id, yt: v, name: name || 'YouTubeの動画', ref: EMPTY(), voice: 'auto', sens: '0.65', ly: [], k: 0, off: 0, dur: 0, added: Date.now() }; await putSong(s); } return s; }
+async function ytSong(v, name) { const id = 'y' + v; let s = song?.id === id ? song : await getSong(id); if (!s) { s = { id, yt: v, name: name || 'YouTubeの動画', ref: EMPTY(), voice: 'auto', ly: [], k: 0, off: 0, dur: 0, added: Date.now() }; await putSong(s); } return s; }
 async function addYt(url) {
   const v = vid(url); if (!v) { if (/[?&]list=/.test(url)) { $('blIn').value = url; $('ytUrl').value = ''; $('bulk').scrollIntoView(); return addList(url); } busy('YouTubeの動画のURLを貼り付けてください。', 0); return; }
   busy(''); const s = await ytSong(v); $('ytUrl').value = ''; show('sing'); await use(s);
@@ -257,11 +258,14 @@ async function setRef(r, extra) { Object.assign(song, { ref: r, synced: false },
    埋め込み動画の音はページから読めない。そこで
    (1) 動画をスピーカーで流してマイクで聴き取る(iPhoneでも可) (2) PCのタブ共有 (3) 同じ曲のファイル
    のどれかで音を受け取り、メロディーの線だけを残す。 */
+/* 読み取りの量。3段階の線を先に作ってあるので、すぐ切り替わる */
+const amtShow = () => { $('amtL').hidden = !song?.ref.alts; $('amt').value = song?.ref.lv ?? 1; };
+function setAmt(k) { const r = song.ref; if (!r.alts) return; halt(); song.ref = { ...r, f0: r.alts[k], lv: k, ...D.segment(r.alts[k]) }; putSong(song); applyKey(); clearVoice(); result = null; drawResult(); if (song.yt) subYt(); dirty = true; }
 const maker = v => { $('maker').hidden = !v; $('mkClose').hidden = !song?.ref.notes.length; mkTime(); };
 function mkTime() { const r = +$('mkRate').value, d = song?.dur || 0; $('mkTime').textContent = d ? `約${Math.floor(d / r / 60) ? Math.floor(d / r / 60) + '分' : ''}${String(Math.round(d / r % 60)).padStart(d / r >= 60 ? 2 : 1, '0')}秒` : ''; }
 async function refFile(file) {
   const s = song; halt(); show('sing'); try { say('ファイルを読み込んでいます'); let buf; try { buf = await decode(await file.arrayBuffer()); } catch { throw new Error('このファイルは再生できない形式か、配信サービスの保護された曲です。'); }
-    s.voice = $('mkVoice').value; const r = await melody(buf, { voice: s.voice, sens: +s.sens, stem: $('isStem').checked }, '歌のメロディーを探しています'); busy(''); if (!r.notes.length) throw new Error('歌のメロディーが見つかりませんでした。'); if (s !== song) return;
+    s.voice = $('mkVoice').value; const r = await melody(buf, { voice: s.voice, stem: $('isStem').checked }, '歌のメロディーを探しています'); busy(''); if (!r.notes.length) throw new Error('歌のメロディーが見つかりませんでした。'); if (s !== song) return;
     await setRef(r, { off: 0 }); say('音程バーができました。動画と頭がずれていても、最初の採点で歌声から自動で合わせます。');
   } catch (e) { busy(''); say(e.message); }
 }
@@ -275,13 +279,13 @@ async function listen(kind) {
   } catch { session('playback'); say(kind === 'mic' ? 'マイクを使えませんでした。ブラウザの設定でこのページのマイクを許可して、もう一度押してください。' : 'タブの共有が許可されませんでした。'); return null; }
   const drop = m => { st.getTracks().forEach(t => t.stop()); session('playback'); say(m); return null; };
   if (!st.getAudioTracks().length) return drop('音が共有されていません。もう一度押して、共有の画面で「タブの音声も共有する」をオンにしてください。');
-  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js'); ctx.tapOK = true; } } catch { return drop('このブラウザでは音を解析できません。Safari・Chromeの新しい版で試してください。'); }
+  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js?v=6'); ctx.tapOK = true; } } catch { return drop('このブラウザでは音を解析できません。Safari・Chromeの新しい版で試してください。'); }
   return st;
 }
 async function capture(kind, shared) {
   if (run) halt(); if (!ready()) return; const st = shared || await listen(kind); if (!st) return;
   const src = ctx.createMediaStreamSource(st), node = new AudioWorkletNode(ctx, 'tap', { channelCount: 2, channelCountMode: kind === 'mic' ? 'max' : 'explicit' }), mute = ctx.createGain(); mute.gain.value = 0; src.connect(node).connect(mute).connect(ctx.destination);
-  const s = song; if (!shared) s.voice = $('mkVoice').value; const from = ref.notes.length && pos > 3 ? pos : 0, c = cap = { kind, shared: !!shared, st, src, node, rows: [], hz: ctx.sampleRate, song: s, base: ref.f0.slice(), rate: 0, done: 0 };
+  const s = song; if (!shared) s.voice = $('mkVoice').value; const from = !shared && ref.notes.length && pos > 3 ? pos : 0, c = cap = { kind, shared: !!shared, st, src, node, rows: [], hz: ctx.sampleRate, song: s, base: song.ref.f0.slice(), alts: song.ref.alts, lv: song.ref.lv, rate: 0, done: 0 };
   node.port.onmessage = e => { if (run?.mode !== 'cap' || cap !== c || !yt.live) return; const t = songT(e.data.t); if (t < 0) return; if (yt.rate !== c.rate) { if (c.rows.length > 100) return; c.rate = yt.rate; c.rows = []; c.done = 0; } c.rows.push({ t, l: pcm(e.data.d), r: kind === 'tab' && e.data.e ? pcm(e.data.e) : null }); if ((c.rows.length - c.done) * 1024 / c.hz > 9 && !c.wait) preview(c); };
   if (!shared) st.getTracks().forEach(t => t.onended = () => { if (run?.mode === 'cap') stop(); });
   loopOn(false); clearVoice(); result = null; pos = from; $('maker').hidden = true; const me = run = { mode: 'cap', yt: true, from, loop: null, mic: false, begin: 0 }; yt.play(from, +$('mkRate').value); knobs(); say(capMsg()); awake(); scrollTo(0, 0);
@@ -289,28 +293,28 @@ async function capture(kind, shared) {
 }
 function capRelease() { const c = cap; if (!c) return; try { c.src.disconnect(); c.node.disconnect(); } catch { } if (c.shared) return; c.st.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); }
 /* rows[a..b] を1本の音にして解析し、動画の時間軸の線 f に書き込む */
-async function lift(c, a, b, f, label) {
+async function lift(c, a, b, fs, label) {
   const R = c.rows.slice(a, b), n = R.length * 1024, buf = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: c.hz }), x = buf.getChannelData(0), y = buf.getChannelData(1);
   // 一時停止などで時刻が飛んだところは、別々に解析する
   const cuts = [0]; for (let i = 1; i < R.length; i++) if (Math.abs(R[i].t - R[i - 1].t - 1024 / c.hz * c.rate) > .25) cuts.push(i); cuts.push(R.length);
   R.forEach((r, i) => { const o = i * 1024, q = r.r || r.l; for (let k = 0; k < 1024; k++) { x[o + k] = r.l[k] / 32768; y[o + k] = q[k] / 32768; } });
-  const [L16, R16] = await down16(buf), out = await work('extract', { L: L16, R: R16, sr: 16000, opt: { voice: c.song.voice, sens: +c.song.sens } }, label && (p => say(`${label} ${Math.round(p * 100)}%`)));
-  for (let g = 0; g + 1 < cuts.length; g++) { const i0 = cuts[g], i1 = cuts[g + 1], t0 = D.median(R.slice(i0, i1).map((r, i) => r.t - i * 1024 / c.hz * c.rate)), base = i0 * 1024 / c.hz * FPS, len = (i1 - i0) * 1024 / c.hz * FPS; for (let k = Math.max(0, Math.round(t0 * FPS)); k < f.length; k++) { const j = (k - t0 * FPS) / c.rate; if (j >= len) break; const v = out.f0[Math.round(base + j)]; f[k] = v === undefined ? NaN : v; } }
+  const [L16, R16] = await down16(buf), out = await work('extract', { L: L16, R: R16, sr: 16000, opt: { voice: c.song.voice, alts: fs.length > 1 } }, label && (p => say(`${label} ${Math.round(p * 100)}%`)));
+  for (let g = 0; g + 1 < cuts.length; g++) { const i0 = cuts[g], i1 = cuts[g + 1], t0 = D.median(R.slice(i0, i1).map((r, i) => r.t - i * 1024 / c.hz * c.rate)), base = i0 * 1024 / c.hz * FPS, len = (i1 - i0) * 1024 / c.hz * FPS; fs.forEach((f, m) => { const src = fs.length > 1 ? out.alts[m] : out.f0; for (let k = Math.max(0, Math.round(t0 * FPS)); k < f.length; k++) { const j = (k - t0 * FPS) / c.rate; if (j >= len) break; const v = src[Math.round(base + j)]; f[k] = v === undefined ? NaN : v; } }); }
   return out;
 }
-const blank = c => { const n = Math.ceil((c.song.dur || Math.max((c.rows[c.rows.length - 1]?.t || 0) + 1, c.base.length / FPS)) * FPS), f = new Float32Array(n).fill(NaN); f.set(c.base.subarray(0, n)); return f; };
-function putLine(f) { song.ref = { f0: f, mono: false, ...D.segment(f) }; song.off = 0; applyKey(); judged = new Float32Array(ref.notes.length).fill(NaN); dirty = true; }
+const blank = (c, base = c.base) => { const n = Math.ceil((c.song.dur || Math.max((c.rows[c.rows.length - 1]?.t || 0) + 1, base.length / FPS)) * FPS), f = new Float32Array(n).fill(NaN); f.set(base.subarray(0, n)); return f; };
+function putLine(f, alts) { song.ref = { f0: f, mono: false, ...(alts ? { alts, lv: 1 } : {}), ...D.segment(f) }; song.off = 0; applyKey(); judged = new Float32Array(ref.notes.length).fill(NaN); dirty = true; }
 async function preview(c) {
-  c.wait = true; try { const a = Math.max(0, c.done - 40), b = c.rows.length; c.view ||= blank(c); if (!c.song.dur && c.view.length < (c.rows[b - 1].t + 1) * FPS) { const f = blank(c); f.set(c.view.subarray(0, f.length)); c.view = f; } await lift(c, a, b, c.view); if (cap === c && run?.mode === 'cap') putLine(c.view.slice()); c.done = b; } catch { c.done = c.rows.length; } c.wait = false;
+  c.wait = true; try { const a = Math.max(0, c.done - 40), b = c.rows.length; c.view ||= blank(c); if (!c.song.dur && c.view.length < (c.rows[b - 1].t + 1) * FPS) { const f = blank(c); f.set(c.view.subarray(0, f.length)); c.view = f; } await lift(c, a, b, [c.view]); if (cap === c && run?.mode === 'cap') putLine(c.view.slice()); c.done = b; } catch { c.done = c.rows.length; } c.wait = false;
 }
 async function capDone() {
-  const c = cap; cap = null; if (!c || c.song !== song) return; const back = () => { if (c.song === song) { putLine(c.base); maker(true); subYt(); } };
+  const c = cap; cap = null; if (!c || c.song !== song) return; const back = () => { if (c.song === song) { putLine(c.base, c.alts); if (c.alts) { song.ref.lv = c.lv; amtShow(); } maker(true); subYt(); } };
   try {
     let pk = 0; for (const r of c.rows) for (let i = 0; i < r.l.length; i += 8) pk = Math.max(pk, Math.abs(r.l[i])); const sec = c.rows.length * 1024 / c.hz;
     if (sec < 5) throw new Error('短すぎて作れませんでした。5秒以上流してください。');
     if (pk < (c.kind === 'mic' ? 130 : 60)) throw new Error(c.kind === 'mic' ? '動画の音がマイクに届きませんでした。イヤホンを外し、音量を上げて、もう一度試してください。' : 'タブの音がほとんど届きませんでした。共有するタブと「タブの音声も共有する」を確認してください。');
-    buttons(true); say('音程バーを仕上げています'); const f = blank(c), out = await lift(c, 0, c.rows.length, f, '音程バーを仕上げています'); c.rows = []; if (c.song !== song) return; buttons(false); knobs(); if (!out.notes.length) throw new Error('歌のメロディーが見つかりませんでした。音量を上げるか、音楽ファイルから作ってください。');
-    putLine(f); song.synced = true; await putSong(song); clearVoice(); offShow(); subYt(); maker(false); drawResult(); const n = ref.notes[0]; pos = n ? Math.max(0, n.a / FPS - 3) : 0; say('音程バーができました。保存したので、次からは動画を開くとすぐ出ます。'); if (c.shared) batch?.done?.({ ok: true });
+    buttons(true); say('音程バーを仕上げています'); const fs = [0, 1, 2].map(i => blank(c, c.alts?.[i])), out = await lift(c, 0, c.rows.length, fs, '音程バーを仕上げています'); c.rows = []; if (c.song !== song) return; buttons(false); knobs(); if (!out.notes.length) throw new Error('歌のメロディーが見つかりませんでした。音量を上げるか、音楽ファイルから作ってください。');
+    putLine(fs[1], fs); song.synced = true; await putSong(song); clearVoice(); offShow(); subYt(); maker(false); drawResult(); const n = ref.notes[0]; pos = n ? Math.max(0, n.a / FPS - 3) : 0; say('音程バーができました。保存したので、次からは動画を開くとすぐ出ます。'); if (c.shared) batch?.done?.({ ok: true });
   } catch (e) { if (c.song === song) { buttons(false); knobs(); back(); say(e.message); } if (c.shared) batch?.done?.({ ok: false, msg: /届き/.test(e.message) ? '音が届かなかった' : 'メロディーが見つからない', quiet: /届き/.test(e.message) }); }
 }
 /* ---------- よく聴く曲をまとめて ----------
@@ -318,8 +322,8 @@ async function capDone() {
 let list = load('-bulk', []), batch = null; const keepList = () => save('-bulk', list);
 const note = t => { $('blMsg').hidden = !t; $('blMsg').textContent = t || ''; };
 async function drawBulk() {
-  const made = new Set((await allSongs()).filter(s => s.yt && s.ref.notes.length).map(s => s.yt)); for (const x of list) if (made.has(x.v)) x.st = 'ok'; else if (x.st === 'ok') x.st = '';
-  $('blList').innerHTML = list.map((x, i) => `<li class="${x.st === 'ok' ? 'ok' : ''}"><input type="checkbox" id="bl${i}" data-i="${i}" ${x.on && x.st !== 'ok' ? 'checked' : ''} ${x.st === 'ok' ? 'disabled' : ''}><label for="bl${i}">${esc(x.n || x.v)}<small>${[x.c > 1 ? `${+x.c}回再生` : '', x.st === 'ok' ? '作成済み' : esc(x.st || '')].filter(Boolean).join('　')}</small></label><select data-s="${i}" aria-label="歌っている人の声">${[['auto', '混在・不明'], ['male', '男性'], ['female', '女性']].map(o => `<option value="${o[0]}" ${x.voice === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></li>`).join('');
+  const made = new Map((await allSongs()).filter(s => s.yt && s.ref.notes.length).map(s => [s.yt, !!s.ref.alts])); for (const x of list) { if (made.get(x.v)) x.st = 'ok'; else if (x.st === 'ok') x.st = ''; x.old = made.get(x.v) === false; }
+  $('blList').innerHTML = list.map((x, i) => `<li class="${x.st === 'ok' ? 'ok' : ''}"><input type="checkbox" id="bl${i}" data-i="${i}" ${x.on && x.st !== 'ok' ? 'checked' : ''} ${x.st === 'ok' ? 'disabled' : ''}><label for="bl${i}">${esc(x.n || x.v)}<small>${[x.c > 1 ? `${+x.c}回再生` : '', x.st === 'ok' ? '作成済み' : esc(x.st || (x.old ? '前の方式で作成済み。作り直せます' : ''))].filter(Boolean).join('　')}</small></label><select data-s="${i}" aria-label="歌っている人の声">${[['auto', '混在・不明'], ['male', '男性'], ['female', '女性']].map(o => `<option value="${o[0]}" ${x.voice === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></li>`).join('');
   $('blTools').hidden = !list.length; count();
 }
 const todo = () => list.filter(x => x.on && x.st !== 'ok');
@@ -376,7 +380,7 @@ async function runBatch(kind) {
   if (!$('sing').hidden) show('songs'); $('bulk').scrollIntoView(); note(`${b.msg || '終わりました。'} ${b.ok}曲できました。${ng ? `${ng}曲は作れませんでした（理由はリストに出ています）。` : ''}${left ? `残り${left}曲。` : ''}`);
 }
 async function makeOne(b, x) {
-  const s = await ytSong(x.v, x.n); if (s.ref.notes.length) return { ok: true }; s.voice = x.voice; let timer = 0;
+  const s = await ytSong(x.v, x.n); if (s.ref.notes.length && s.ref.alts) return { ok: true }; s.voice = x.voice; let timer = 0;
   const done = new Promise(r => b.done = r); await use(s); if (b.stop) return { ok: false, retry: true }; if (yt.err) return { ok: false, msg: [101, 150].includes(yt.err) ? '埋め込み再生が禁止' : '再生できない動画' }; if (!yt.ok) return { ok: false, retry: !(b.msg = 'YouTubeに接続できないので止めました。') };
   await capture(b.kind, b.st); const t0 = Date.now(); let on = false;
   timer = setInterval(() => { if (run?.on) on = true; const long = song === s && s.dur > 900, stuck = !on && Date.now() - t0 > 150000; if (long || stuck) { if (run) halt(); cap = null; b.done?.({ ok: false, msg: long ? '15分より長い' : '再生が始まらない', quiet: !long }); } }, 1000);
@@ -391,11 +395,11 @@ $('blRate').onchange = e => { set.rate = $('mkRate').value = e.target.value; kee
 $('exp').onclick = () => { const s = song, o = { app: 'utasuji', v: 1, yt: s.yt, name: s.name, off: s.off || 0, synced: !!s.synced, dur: s.dur, voice: s.voice, ly: s.ly, f0: Array.from(s.ref.f0, x => x === x ? Math.round(x * 20) : 0) }, a = document.createElement('a'); if (!s.ref.notes.length) { busy('書き出す音程バーがまだありません。', 0); return; } a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = `utasuji-${s.yt}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 $('imp').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try {
   const o = JSON.parse(await f.text()); if (o.app !== 'utasuji' || !/^[\w-]{11}$/.test(o.yt) || !Array.isArray(o.f0) || o.f0.length > 4e5) throw 0; const f0 = Float32Array.from(o.f0, x => x > 0 && x < 2600 ? x / 20 : NaN), num = (x, d) => Number.isFinite(x) ? x : d;
-  const s = { id: 'y' + o.yt, yt: o.yt, name: String(o.name).slice(0, 200), ref: { f0, mono: false, ...D.segment(f0) }, voice: ['male', 'female'].includes(o.voice) ? o.voice : 'auto', sens: '0.65', ly: lyParse(lyText((Array.isArray(o.ly) ? o.ly : []).map(l => ({ t: Number.isFinite(l?.t) ? l.t : null, s: String(l?.s ?? '') })))), k: 0, off: num(o.off, 0), synced: !!o.synced, dur: num(o.dur, 0), added: Date.now() };
+  const s = { id: 'y' + o.yt, yt: o.yt, name: String(o.name).slice(0, 200), ref: { f0, mono: false, ...D.segment(f0) }, voice: ['male', 'female'].includes(o.voice) ? o.voice : 'auto', ly: lyParse(lyText((Array.isArray(o.ly) ? o.ly : []).map(l => ({ t: Number.isFinite(l?.t) ? l.t : null, s: String(l?.s ?? '') })))), k: 0, off: num(o.off, 0), synced: !!o.synced, dur: num(o.dur, 0), added: Date.now() };
   mem.delete(s.id); await putSong(s); busy(''); show('sing'); await use(s); } catch { busy('うたすじの音程バーのデータではないようです。', 0); } };
 $('ytForm').onsubmit = e => { e.preventDefault(); addYt($('ytUrl').value); }; $('ytRef').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) refFile(f); }; $('copyYt').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('https://m.youtube.com/'); b.textContent = 'コピーしました'; } catch { b.textContent = 'コピーできません。入力してください'; } setTimeout(() => b.textContent = 'アドレスをコピー', 2500); };
 $('mkMic').onclick = () => capture('mic'); $('mkTab').onclick = () => capture('tab'); $('mkClose').onclick = () => maker(false); $('mkAgain').onclick = () => { show('sing'); maker(true); $('maker').scrollIntoView({ block: 'center' }); };
-$('mkRate').value = $('blRate').value = set.rate || '1.5'; $('mkRate').onchange = e => { set.rate = $('blRate').value = e.target.value; keep(); mkTime(); }; $('sens').onchange = e => { if (song.yt) { song.sens = e.target.value; putSong(song); } };
+$('mkRate').value = $('blRate').value = set.rate || '1'; $('mkRate').onchange = e => { set.rate = $('blRate').value = e.target.value; keep(); mkTime(); }; $('amt').onchange = e => setAmt(+e.target.value);
 for (const b of document.querySelectorAll('[data-off]')) b.onclick = () => nudge(+b.dataset.off);
 $('ytForm').hidden = $('impL').hidden = $('bulk').hidden = !yt.can; $('ytNo').hidden = yt.can; $('blTab').hidden = $('mkTab').hidden = !(navigator.mediaDevices?.getDisplayMedia && /Chrome|Edg/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent));
 
@@ -535,9 +539,9 @@ let drag = null; $('roll').onpointerdown = e => { if (run) return; drag = { x: e
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addFile(f); };
 async function redo(stemFile) {
   const s = song; halt(); try {
-    s.sens = $('sens').value; s.voice = $('voice2').value; let buf = s.buf; if (stemFile) { busy('歌だけの音源を読み込んでいます'); try { buf = await decode(await stemFile.arrayBuffer()); } catch { throw new Error('この音源は再生できない形式です。'); } if (Math.abs(buf.duration - s.dur) > 2) throw new Error(`長さが原曲と${Math.abs(buf.duration - s.dur).toFixed(0)}秒違います。同じ長さの音源を選んでください。`); }
+    s.voice = $('voice2').value; let buf = s.buf; if (stemFile) { busy('歌だけの音源を読み込んでいます'); try { buf = await decode(await stemFile.arrayBuffer()); } catch { throw new Error('この音源は再生できない形式です。'); } if (Math.abs(buf.duration - s.dur) > 2) throw new Error(`長さが原曲と${Math.abs(buf.duration - s.dur).toFixed(0)}秒違います。同じ長さの音源を選んでください。`); }
     if (!buf) throw new Error('曲を開いてから試してください。'); $('work').scrollIntoView({ block: 'center' });
-    const r = await melody(buf, { voice: s.voice, sens: +s.sens, stem: !!stemFile }, 'メロディーを取り直しています'); if (!r.notes.length) throw new Error('メロディーが見つかりませんでした。設定を変えて試してください。'); if (stemFile) r.mono = s.ref.mono; s.ref = r; await putSong(s); busy(''); if (s === song) { await use(s); show('sing'); }
+    const r = await melody(buf, { voice: s.voice, stem: !!stemFile }, 'メロディーを取り直しています'); if (!r.notes.length) throw new Error('メロディーが見つかりませんでした。設定を変えて試してください。'); if (stemFile) r.mono = s.ref.mono; s.ref = r; await putSong(s); busy(''); if (s === song) { await use(s); show('sing'); }
   } catch (e) { busy(e.message, 0); }
 }
 $('redo').onclick = () => redo(); $('stem').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) redo(f); };

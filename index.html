@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header>
@@ -47,7 +47,7 @@
       <h3>音程バーを作る</h3>
       <p>この動画の音程バーを作ります。一度作れば保存され、次からは動画を開くだけで出ます。</p>
       <div class="two"><label for="mkVoice"><span>歌っている人の声</span><select id="mkVoice"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
-      <label for="mkRate"><span>流す速さ</span><select id="mkRate"><option value="1">等速</option><option value="1.5">1.5倍速</option><option value="2">2倍速</option></select></label></div>
+      <label for="mkRate"><span>流す速さ</span><select id="mkRate"><option value="1">等速（正確）</option><option value="1.5">1.5倍速（やや粗い）</option><option value="2">2倍速（粗い）</option></select></label></div>
       <button id="mkMic" class="go">動画を流して作る <output id="mkTime"></output></button>
       <p>スピーカーで流した音をマイクで聴き取ります。イヤホンを外し、音量を上げて、静かな場所で押してください。サビだけでよければ途中で止められます。</p>
       <button id="mkTab" hidden>このタブの音から直接作る（PCはこちらが正確）</button>
@@ -69,6 +69,7 @@
       <label for="gvo"><span>原曲の歌声 <output id="gvoO"></output></span><input id="gvo" type="range" min="0" max="100" step="5"></label>
       <label for="vol"><span>曲の音量 <output id="volO"></output></span><input id="vol" type="range" min="0" max="100" step="5"></label>
       <div class="key"><span>キー<small id="noKey" hidden>動画では変更不可</small></span><div><button id="keyD" aria-label="キーを下げる">－</button><output id="keyO">原曲</output><button id="keyU" aria-label="キーを上げる">＋</button></div></div>
+      <label for="amt" id="amtL" hidden><span>音程バーの量</span><select id="amt"><option value="0">多め（歌が抜けるとき）</option><option value="1">ふつう</option><option value="2">少なめ（伴奏が混ざるとき）</option></select></label>
       <label for="tol"><span>判定</span><select id="tol"><option value="0.7">やさしい（±70セント）</option><option value="0.5">ふつう（±50セント）</option><option value="0.3">きびしい（±30セント）</option></select></label>
     </div>
     <details id="premium" hidden>
@@ -114,7 +115,7 @@
       <p id="blMsg" role="status" hidden></p>
       <div id="blTools" hidden>
         <ul id="blList"></ul>
-        <label for="blRate"><span>流す速さ</span><select id="blRate"><option value="1">等速</option><option value="1.5">1.5倍速</option><option value="2">2倍速</option></select></label>
+        <label for="blRate"><span>流す速さ</span><select id="blRate"><option value="1">等速（正確）</option><option value="1.5">1.5倍速（やや粗い）</option><option value="2">2倍速（粗い）</option></select></label>
         <button id="blGo" class="go"></button>
         <button id="blTab" hidden></button>
         <p>イヤホンを外して音量を上げ、充電しながら静かな場所に置いてください。画面を閉じたり別のアプリに移ったりすると止まりますが、続きから再開できます。</p>
@@ -126,7 +127,6 @@
     <section id="edit">
       <h2 id="editH">いまの曲の調整</h2>
       <div id="editIn">
-        <label for="sens"><span>歌メロの拾い方</span><select id="sens"><option value="0.5">多めに拾う（歌が抜けるとき）</option><option value="0.65">ふつう</option><option value="0.9">少なめに拾う（伴奏まで拾うとき）</option></select></label>
         <label id="voiceL" for="voice2"><span>声の高さ</span><select id="voice2"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
         <div id="own" class="sub">
         <button id="redo">この設定でメロディーを取り直す</button>
@@ -149,7 +149,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="dsp.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
