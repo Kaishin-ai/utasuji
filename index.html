@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -102,6 +102,25 @@
     <form id="ytForm"><label for="ytUrl"><span>動画のURL</span></label><div class="url"><input id="ytUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"><button>開く</button></div></form>
     <p id="ytNo" hidden>claude.ai上のこのページでは、YouTubeの動画を表示できません。同じアプリを別の場所に置いた「YouTube対応版」で使えます。</p>
     <label class="file" id="impL" for="imp">音程バーのデータを読み込む<input id="imp" type="file" accept=".json,application/json"></label>
+    <section id="bulk">
+      <h2>よく聴く曲をまとめて作る</h2>
+      <p>曲のリストを作り、1回押すだけで音程バーを順番に作ります。</p>
+      <form id="blForm"><label for="blIn"><span>再生リストか動画のURL</span></label><div class="url"><textarea id="blIn" rows="2" placeholder="https://www.youtube.com/playlist?list=…"></textarea><button id="blAdd">入れる</button></div></form>
+      <label class="file" for="blFile">再生履歴のファイルから選ぶ<input id="blFile" type="file" accept=".zip,.json,.html,application/zip,application/json,text/html"></label>
+      <details><summary>再生履歴のファイルの手に入れ方</summary>
+        <ol><li>Safariで <a href="https://takeout.google.com/" target="_blank" rel="noopener">Googleデータ エクスポート</a> を開き、YouTubeで使っているアカウントでログインします。</li><li>「選択をすべて解除」を押し、下のほうの「YouTube と YouTube Music」だけにチェックを入れます。</li><li>その中の「すべてのYouTubeデータが含まれます」を押し、「履歴」だけを残して確定します。</li><li>「次のステップ」へ進んで「エクスポートを作成」を押します。</li><li>準備完了のメールが届いたらダウンロードし、zipのままここで選びます。</li></ol>
+        <p>履歴はこの端末の中だけで集計します。題名を調べるため、リストに入れた動画のIDだけをYouTubeへ問い合わせます。</p></details>
+      <div id="blBox" hidden></div>
+      <p id="blMsg" role="status" hidden></p>
+      <div id="blTools" hidden>
+        <ul id="blList"></ul>
+        <label for="blRate"><span>流す速さ</span><select id="blRate"><option value="1">等速</option><option value="1.5">1.5倍速</option><option value="2">2倍速</option></select></label>
+        <button id="blGo" class="go"></button>
+        <button id="blTab" hidden></button>
+        <p>イヤホンを外して音量を上げ、充電しながら静かな場所に置いてください。画面を閉じたり別のアプリに移ったりすると止まりますが、続きから再開できます。</p>
+        <div class="acts"><button id="blAll">すべて選ぶ／外す</button><button id="blClear">リストを空にする</button></div>
+      </div>
+    </section>
     <h2>保存した曲</h2>
     <ul id="list"></ul>
     <section id="edit">
@@ -130,7 +149,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="dsp.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
