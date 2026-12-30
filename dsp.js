@@ -232,7 +232,7 @@
   }
 
   /* 録音の遅れを、原曲の線といちばん重なる位置から求める(コマ数)。判断できなければ null */
-  function findLag(user, f0, from, to, lo = -10, hi = 60) {
+  function findLag(user, f0, from, to, lo = -30, hi = 60) {
     let best = -1, bl = 0, n = 0; const sc = [];
     for (let l = lo; l <= hi; l++) {
       let s = 0; n = 0;
@@ -242,6 +242,14 @@
     const base = median(sc); return best > 150 && best > base * 1.06 ? bl : null;
   }
 
+  /* 歌と音程バーのズレを広い範囲(前後3秒)で測る。似た位置がほかにもあれば、決めつけずに null を返す(コマ数) */
+  function measureLag(user, f0, from, to, max = 300) {
+    const at = (l, st) => { let s = 0; for (let i = Math.max(from, 0); i < to; i += st) { const u = user[i + l], r = f0[i]; if (u === u && r === r && u !== undefined) { const e = Math.abs(fold(u - r)); if (e < 1) s += 1 - e; } } return s * st; };
+    const sc = []; for (let l = -max; l <= max; l += 2) sc.push(at(l, 2)); let b = 0; sc.forEach((v, i) => { if (v > sc[b]) b = i; });
+    const rest = Math.max(...sc.filter((_, i) => Math.abs(i - b) > 20)); let bl = b * 2 - max, bv = -1; for (let l = b * 2 - max - 2; l <= b * 2 - max + 2; l++) { const v = at(l, 1); if (v > bv) { bv = v; bl = l; } }
+    let both = 0; for (let i = Math.max(from, 0); i < to; i++) { const u = user[i + bl], r = f0[i]; if (u === u && r === r && u !== undefined) both++; }
+    return bv > 150 && bv > both * .35 && bv > rest * 1.12 && bv > median(sc) * 1.15 ? bl : null;
+  }
   function findOffset(user, f0, from, to, max = 2000) {
     const at = l => { let s = 0; for (let i = from; i < to; i += 3) { const u = user[i], r = f0[i - l]; if (u === u && r === r && u !== undefined && r !== undefined) { const d = Math.abs(fold(u - r)); if (d < 1) s += 1 - d; } } return s; };
     const sc = []; let best = -1, bl = 0; for (let l = -max; l <= max; l += 4) { const v = at(l); sc.push(v); if (v > best) { best = v; bl = l; } }
@@ -457,5 +465,5 @@
     return { L, R, ref: { f0, notes, phrases: phrasesOf(notes), tune: 0, mono: false } };
   }
 
-  G.DSP = { FPS, hz2m, m2hz, fold, clamp, mean, median, quant, extract, segment, phrasesOf, Tracker, clean, findLag, findOffset, techniques, judge, score, total, WEIGHT, pitchShift, demo };
+  G.DSP = { FPS, hz2m, m2hz, fold, clamp, mean, median, quant, extract, segment, phrasesOf, Tracker, clean, findLag, measureLag, findOffset, techniques, judge, score, total, WEIGHT, pitchShift, demo };
 })(typeof self !== 'undefined' ? self : globalThis);

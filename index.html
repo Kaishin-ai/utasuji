@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
@@ -84,8 +84,9 @@
       <summary>マイクと遅れの設定</summary>
       <button id="micTry" type="button">マイクを試す（6秒）</button><p id="micOut" role="status"></p>
       <label class="chk" for="spk"><input id="spk" type="checkbox"> スピーカーで鳴らす（曲の音がマイクに入るのを抑える。採点の正確さは落ちます）</label>
-      <label for="lag"><span>マイクの遅れ <output id="lagO"></output></span><input id="lag" type="range" min="-100" max="600" step="10"></label>
-      <p>有線イヤホンがいちばん正確です。遅れは採点のたびに歌声から測り直して、自動で保存します。</p>
+      <button id="lagGo" type="button">直前の歌からズレを測る</button><p id="lagOut" role="status"></p>
+      <label for="lag"><span>マイクの遅れ <output id="lagO"></output></span><input id="lag" type="range" min="-300" max="600" step="10"></label>
+      <p>有線イヤホンがいちばん正確です。遅れは採点のたびに歌声から測り直して、曲ごとに自動で保存します。</p>
     </details>
   </section>
 </main>
@@ -151,7 +152,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="dsp.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
