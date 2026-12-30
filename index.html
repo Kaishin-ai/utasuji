@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
@@ -74,7 +74,8 @@
     <details id="premium" hidden>
       <summary>YouTube Premiumのアカウントで再生する</summary>
       <p>Safariは、ほかのサイトに埋め込まれたYouTubeへログイン情報を渡しません。次の設定をすると渡せるようになります。</p>
-      <ol><li>iPhoneの「設定」→「アプリ」→「Safari」で「サイト越えトラッキングを防ぐ」をオフにします。</li><li><a href="https://accounts.google.com/ServiceLogin?service=youtube" target="_blank" rel="noopener">SafariでYouTubeにログイン</a>します。YouTubeアプリのログインは引き継がれません。</li><li>このページに戻り、読み込み直します。</li></ol>
+      <ol><li>iPhoneの「設定」→「アプリ」→「Safari」で「サイト越えトラッキングを防ぐ」をオフにします。</li><li>Safariで新しいタブを開き、上か下のアドレス欄に <b>m.youtube.com</b> と入力して開きます。リンクをタップするとYouTubeアプリに切り替わるので、必ず入力するか貼り付けてください。<br><button id="copyYt" type="button">アドレスをコピー</button></li><li>右上の人の形（または「マイページ」）からログインします。「アプリで開く」と出ても押しません。</li><li>YouTubeの右上に自分のアイコンが出たら、このページに戻って読み込み直します。</li></ol>
+      <p>ログインの途中でもアプリに切り替わる場合は、「設定」→「一般」→「iPhoneストレージ」→「YouTube」で「アプリを取り除く」を選び、ログインしてから入れ直します。</p>
       <p>この設定はSafari全体に効くので、ほかのサイトの追跡も防がれなくなります。歌い終わったらオンに戻せます。ホーム画面に追加したアイコンや、プライベートブラウズでは、ログインが共有されません。</p>
     </details>
     <details>
@@ -129,7 +130,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="dsp.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
