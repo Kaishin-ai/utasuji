@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -43,6 +43,18 @@
   </section>
   <section class="in ctl">
     <p id="msg" role="status" hidden></p>
+    <section id="maker" hidden>
+      <h3>音程バーを作る</h3>
+      <p>この動画の音程バーを作ります。一度作れば保存され、次からは動画を開くだけで出ます。</p>
+      <div class="two"><label for="mkVoice"><span>歌っている人の声</span><select id="mkVoice"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
+      <label for="mkRate"><span>流す速さ</span><select id="mkRate"><option value="1">等速</option><option value="1.5">1.5倍速</option><option value="2">2倍速</option></select></label></div>
+      <button id="mkMic" class="go">動画を流して作る <output id="mkTime"></output></button>
+      <p>スピーカーで流した音をマイクで聴き取ります。イヤホンを外し、音量を上げて、静かな場所で押してください。サビだけでよければ途中で止められます。</p>
+      <button id="mkTab" hidden>このタブの音から直接作る（PCはこちらが正確）</button>
+      <label class="file" for="ytRef">同じ曲の音楽ファイルから作る（数秒）<input id="ytRef" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
+      <label class="chk" for="isStem"><input id="isStem" type="checkbox"> ファイルは歌だけの音源</label>
+      <button id="mkClose" hidden>閉じる</button>
+    </section>
     <div class="main">
       <button id="go" class="go">うたって採点</button>
       <button id="play">聴くだけ</button>
@@ -59,6 +71,12 @@
       <div class="key"><span>キー<small id="noKey" hidden>動画では変更不可</small></span><div><button id="keyD" aria-label="キーを下げる">－</button><output id="keyO">原曲</output><button id="keyU" aria-label="キーを上げる">＋</button></div></div>
       <label for="tol"><span>判定</span><select id="tol"><option value="0.7">やさしい（±70セント）</option><option value="0.5">ふつう（±50セント）</option><option value="0.3">きびしい（±30セント）</option></select></label>
     </div>
+    <details id="premium" hidden>
+      <summary>YouTube Premiumのアカウントで再生する</summary>
+      <p>Safariは、ほかのサイトに埋め込まれたYouTubeへログイン情報を渡しません。次の設定をすると渡せるようになります。</p>
+      <ol><li>iPhoneの「設定」→「アプリ」→「Safari」で「サイト越えトラッキングを防ぐ」をオフにします。</li><li><a href="https://accounts.google.com/ServiceLogin?service=youtube" target="_blank" rel="noopener">SafariでYouTubeにログイン</a>します。YouTubeアプリのログインは引き継がれません。</li><li>このページに戻り、読み込み直します。</li></ol>
+      <p>この設定はSafari全体に効くので、ほかのサイトの追跡も防がれなくなります。歌い終わったらオンに戻せます。ホーム画面に追加したアイコンや、プライベートブラウズでは、ログインが共有されません。</p>
+    </details>
     <details>
       <summary>イヤホンと遅れの設定</summary>
       <label class="chk" for="spk"><input id="spk" type="checkbox"> スピーカーで鳴らす（曲の音がマイクに入るのを抑える。採点の正確さは落ちます）</label>
@@ -82,30 +100,24 @@
     <h2>YouTubeから選ぶ</h2>
     <form id="ytForm"><label for="ytUrl"><span>動画のURL</span></label><div class="url"><input id="ytUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"><button>開く</button></div></form>
     <p id="ytNo" hidden>claude.ai上のこのページでは、YouTubeの動画を表示できません。同じアプリを別の場所に置いた「YouTube対応版」で使えます。</p>
-    <label class="file" id="impL" for="imp">お手本データを読み込む<input id="imp" type="file" accept=".json,application/json"></label>
+    <label class="file" id="impL" for="imp">音程バーのデータを読み込む<input id="imp" type="file" accept=".json,application/json"></label>
     <h2>保存した曲</h2>
     <ul id="list"></ul>
     <section id="edit">
       <h2 id="editH">いまの曲の調整</h2>
       <div id="editIn">
         <label for="sens"><span>歌メロの拾い方</span><select id="sens"><option value="0.5">多めに拾う（歌が抜けるとき）</option><option value="0.65">ふつう</option><option value="0.9">少なめに拾う（伴奏まで拾うとき）</option></select></label>
-        <label for="voice2"><span>声の高さ</span><select id="voice2"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
+        <label id="voiceL" for="voice2"><span>声の高さ</span><select id="voice2"><option value="male">男性</option><option value="female">女性</option><option value="auto">混在・不明</option></select></label>
         <div id="own" class="sub">
         <button id="redo">この設定でメロディーを取り直す</button>
         <label class="file" for="stem">歌だけの音源を使って取り直す<input id="stem" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
         <p>歌と伴奏を分離した「歌だけ」のファイルがあれば、お手本の線がずっと正確になります。原曲と長さをそろえてください。</p>
         </div>
         <div id="ytIn" class="sub" hidden>
-          <h3>お手本を作る</h3>
-          <p>動画の音はアプリから直接読めないので、次のどちらかでお手本の線を作ります。</p>
-          <label class="file" for="ytRef">同じ曲の音楽ファイルから作る<input id="ytRef" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
-          <label class="chk" for="isStem"><input id="isStem" type="checkbox"> 歌だけの音源を使う</label>
-          <button id="capB">再生中のタブの音から作る</button>
-          <p id="capNo" hidden>タブの音から作れるのは、PCのChromeとEdgeだけです。PCで作ったお手本データを読み込んでください。</p>
-          <p>タブの音は、動画を1回通して再生しながら解析します。残すのはメロディーの線だけで、音は保存しません。</p>
-          <div class="off"><span>お手本の位置</span><button data-off="-0.5" aria-label="0.5秒早く">－0.5</button><button data-off="-0.05" aria-label="0.05秒早く">－0.05</button><output id="offO"></output><button data-off="0.05" aria-label="0.05秒遅く">＋0.05</button><button data-off="0.5" aria-label="0.5秒遅く">＋0.5</button></div>
-          <button id="exp">お手本データを書き出す</button>
-          <p>PCで作ったデータをAirDropなどでiPhoneへ送り、「お手本データを読み込む」で開けます。</p>
+          <button id="mkAgain">音程バーを作り直す</button>
+          <div class="off"><span>音程バーの位置</span><button data-off="-0.5" aria-label="0.5秒早く">－0.5</button><button data-off="-0.05" aria-label="0.05秒早く">－0.05</button><output id="offO"></output><button data-off="0.05" aria-label="0.05秒遅く">＋0.05</button><button data-off="0.5" aria-label="0.5秒遅く">＋0.5</button></div>
+          <button id="exp">音程バーのデータを書き出す</button>
+          <p>AirDropなどで別の端末へ送り、「音程バーのデータを読み込む」で開けます。</p>
         </div>
       </div>
       <label for="ly"><span>歌詞</span><textarea id="ly" rows="7" placeholder="1行ずつ貼り付け。[00:12.50] の形の時刻つき歌詞（LRC）も使えます"></textarea></label>
@@ -117,7 +129,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js"></script>
-<script src="app.js"></script>
+<script src="dsp.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

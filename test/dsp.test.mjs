@@ -27,6 +27,19 @@ if (part !== 'score') for (const kind of ['male', 'female']) for (const voiceOpt
   let v = 0, ok = 0, oct = 0, fa = 0, uv = 0; for (let i = 0; i < 4000; i++) { const a = s.f0[i], b = r.f0[i]; if (a === a) { v++; if (Math.abs(D.fold(a - b)) < .5) ok++; if (Math.abs(a - b) < .5) oct++; } else { uv++; if (b === b) fa++; } }
   check(`抽出 ${kind}/${voiceOpt}`, ok / v > .8, `一致 ${(ok / v * 100).toFixed(1)}% (オクターブも一致 ${(oct / v * 100).toFixed(1)}%) 歌なし区間の誤検出 ${(fa / uv * 100).toFixed(1)}% 音符${r.notes.length} 40秒→${ms.toFixed(0)}ms`);
 }
+/* 1b. スマホのスピーカーで流し、マイクで聴き取った音から(モノラル・低音なし・部屋の響き・雑音) */
+function room(L, R) {
+  const n = L.length, x = new Float32Array(n), y = new Float32Array(n); let a = 0, b = 0, p = 0, q = 0; const c = Math.exp(-2 * Math.PI * 350 / SR);
+  for (let i = 0; i < n; i++) { const m = (L[i] + R[i]) / 2; a = c * (a + m - p); p = m; b = c * (b + a - q); q = a; x[i] = b; }
+  const taps = Array.from({ length: 60 }, (_, k) => [Math.round(SR * (.004 + rnd() * .25)), 0]); taps.forEach(t => t[1] = (rnd() - .5) * .5 * Math.exp(-t[0] / SR / .07));
+  let e = 0; for (const v of x) e += v * v; e = Math.sqrt(e / n);
+  for (let i = 0; i < n; i++) { let v = x[i]; for (const [d, g] of taps) if (i >= d) v += g * x[i - d]; y[i] = (v + e * .1 * (rnd() - .5) * 3.4) * .1; } return y; }
+if (part !== 'score') for (const kind of ['male', 'female']) for (const rate of [1, 1.5, 2]) {
+  const s = song(kind); let m = room(s.L, s.R);
+  if (rate > 1) { const z = D.pitchShift([s.L, s.R], SR, -12 * Math.log2(rate)).map(c => Float32Array.from({ length: Math.floor(c.length / rate) }, (_, i) => { const p = i * rate, k = p | 0; return c[k] + ((c[k + 1] || 0) - c[k]) * (p - k); })); m = room(...z); }
+  const r = D.extract(m, m, SR, { voice: kind }); let v = 0, ok = 0; for (let i = 0; i < 4000; i++) if (s.f0[i] === s.f0[i]) { v++; let h = false; for (const o of [-3, 0, 3]) if (Math.abs(D.fold(s.f0[i] - r.f0[Math.round((i + o) / rate)])) < .5) h = true; if (h) ok++; }
+  check(`聴き取り ${kind} ${rate}倍速`, ok / v > (rate > 1.5 ? 0 : .75), `一致 ${(ok / v * 100).toFixed(1)}%`);
+}
 { const d = D.demo(SR), r = D.extract(d.L, d.R, SR, { voice: 'auto' }); let v = 0, ok = 0; d.ref.f0.forEach((a, i) => { if (a === a) { v++; if (Math.abs(D.fold(a - r.f0[i])) < .5) ok++; } }); check('抽出 内蔵曲', ok / v > .85, (ok / v * 100).toFixed(1) + '%'); }
 
 if (part === 'extract') process.exit(fail ? 1 : 0);
