@@ -38,7 +38,7 @@ function work(op, a, onp) {
   if (wk === false) return local();
   return new Promise((ok, ng) => {
     try {
-      if (!wk) { wk = new Worker('worker.js?v=6'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
+      if (!wk) { wk = new Worker('worker.js?v=7'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
       const id = ++wid; jobs.set(id, { ok, ng, onp, local }); wk.postMessage({ id, op, a });
     } catch { wk = false; local().then(ok, ng); }
   });
@@ -107,7 +107,7 @@ async function makeKey() {
 }
 
 /* ---------- 音の出口と入口 ---------- */
-let ctx = null, g = null, mic = null, run = null, wake = null;
+let ctx = null, g = null, ear = null, run = null, wake = null;
 function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
@@ -122,18 +122,55 @@ function audio() {
 function mix() { if (song?.yt) try { yt.p?.setVolume(set.vol); } catch { } if (!g) return; const v = song?.ref.mono ? 1 : set.gvo / 100; g.full.gain.value = v; g.cut.gain.value = 1 - v; g.out.gain.value = (set.vol / 100) ** 1.6; }
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch { } };
 
-async function openMic() {
-  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-  session('play-and-record');
-  const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !!set.spk, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
-  const src = ctx.createMediaStreamSource(st), mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination); let node;
-  const got = (d, t) => heard(d, t);
-  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js?v=6'); ctx.tapOK = true; } node = new AudioWorkletNode(ctx, 'tap', { channelCount: 1, channelCountMode: 'explicit' }); node.port.onmessage = e => got(e.data.d, e.data.t); }
-  catch { node = ctx.createScriptProcessor(1024, 1, 1); node.onaudioprocess = e => got(e.inputBuffer.getChannelData(0).slice(), ctx.currentTime - 1024 / ctx.sampleRate); }
-  src.connect(node); node.connect(mute); mic = { st, src, node };
-  st.getAudioTracks()[0].onended = () => { if (run?.mic) stop(); };
+/* ---------- 音の入口(マイクとタブで共通) ----------
+   iPhoneのSafariは、許可のあとで間をあけてつなぐと無音になったり、動画の再生で音の処理が止まったりする。
+   部品を先に読み込んで許可の直後につなぎ、無音が続いたら つなぎ直し → 作り直し の順で自動復帰する。 */
+const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=7'); c.tapOK = true; } } catch { } };
+function plug(e) {
+  unplug(e); const two = e.kind === 'tab' || e.two; e.src = ctx.createMediaStreamSource(e.st); e.mute = ctx.createGain(); e.mute.gain.value = 0;
+  const got = m => { let k = 0; for (let i = 0; i < m.d.length; i += 4) k = Math.max(k, Math.abs(m.d[i])); e.fr = performance.now(); if (k > 1e-6) e.at = e.fr; e.pk = Math.max(k, e.pk * .8); e.max = Math.max(e.max, k); e.on?.(m); };
+  if (ctx.tapOK) { e.node = new AudioWorkletNode(ctx, 'tap', { channelCount: two ? 2 : 1, channelCountMode: e.kind === 'mic' && two ? 'max' : 'explicit' }); e.node.port.onmessage = m => got(m.data); }
+  else { e.node = ctx.createScriptProcessor(1024, 1, 1); e.node.onaudioprocess = m => got({ d: m.inputBuffer.getChannelData(0).slice(), e: null, t: ctx.currentTime - 1024 / ctx.sampleRate }); }
+  e.src.connect(e.node); e.node.connect(e.mute); e.mute.connect(ctx.destination);
 }
-function closeMic() { if (!mic) return; mic.st.getTracks().forEach(t => t.stop()); try { mic.src.disconnect(); mic.node.disconnect(); } catch { } mic = null; session('playback'); }
+function unplug(e) { try { e.src?.disconnect(); e.node?.disconnect(); e.mute?.disconnect(); if (e.node?.port) e.node.port.onmessage = null; } catch { } }
+async function hear(kind, want, two) {
+  closeEar(); audio(); await tapReady(ctx); let st;
+  if (kind === 'mic') { if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' }); session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: want }); }
+  else st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { ...want, suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' });
+  const e = { kind, want, two, st, on: null, at: performance.now(), fr: performance.now(), pk: 0, max: 0, fix: 0 }; if (!st.getAudioTracks().length) return e;
+  ear = e; ctx.resume(); plug(e); ends(e); e.timer = setInterval(() => watch(e), 300); watch(e); return e;
+}
+const ends = e => e.st.getTracks().forEach(t => t.onended = () => { if (ear === e && e.st.getTracks().includes(t)) e.ended?.(); });
+function closeEar() { const e = ear; if (!e) return; ear = null; clearInterval(e.timer); unplug(e); e.st.getTracks().forEach(t => { t.onended = null; t.stop(); }); $('lvl').hidden = true; session('playback'); }
+function closeMic() { if (ear && batch) ear.on = null; else closeEar(); }
+const micErr = e => e.name === 'NotFoundError' ? 'マイクが見つかりません。接続を確認してください。' : e.name === 'NotReadableError' || e.name === 'AbortError' || e.name === 'InvalidStateError' ? 'ほかのアプリがマイクを使っているため、使えません。通話や録音のアプリを閉じて、もう一度押してください。' : yt.can ? 'マイクを使えません。Safariのアドレス欄のメニューからこのサイトの設定を開き、マイクを「許可」にして、もう一度押してください。' : 'マイクを使えません。Claudeアプリの中ではマイクが動かないため、SafariやChromeでclaude.aiにログインしてこのページを開いてください。いま許可したところなら、もう一度押してください。';
+function watch(e) {
+  if (ear !== e) return; if (ctx.state !== 'running') ctx.resume().catch(() => { });
+  /* 一度でも音が来たあとの完全な無音は、イヤホンの雑音除去でも起きるので故障とみなさない */
+  const t = performance.now(), gap = t - (e.max > 1e-6 && !e.st.getAudioTracks()[0]?.muted ? e.fr : e.at), db = 20 * Math.log10(e.pk + 1e-9), dead = gap > 1200; $('lvl').hidden = false; $('lvlB').value = dead ? 0 : D.clamp((db + 60) / 54, 0, 1);
+  $('lvlT').textContent = (e.kind === 'mic' ? 'マイクの入力' : 'タブの音') + '：' + (dead ? '音が来ていません' : db < -46 ? 'とても小さい' : '届いています');
+  /* 動画は進んでいるのに、マイクに音が届いていない */
+  if (cap && run?.mode === 'cap' && yt.live && e.kind === 'mic' && !dead) { const c = cap; c.since ||= t; c.top = Math.max(c.top ?? -99, db); if (c.top < -46 && t - c.since > 6000 && !c.told) { c.told = true; say(yt.p.isMuted?.() ? '動画がミュートになっています。動画をタップして、ミュートを解除してください。' : '動画の音がマイクに届いていません。動画の音が聞こえないときは、動画をタップしてミュートを解除し、本体の音量を上げてください。聞こえるときは、イヤホンやBluetoothスピーカーの接続を切ってください。'); } else if (c.told && db > -46) { c.told = false; c.top = db; say(capMsg()); } }
+  if (e.kind !== 'mic') return; if (!dead) { if (e.fix > 2) say(''); e.fix = 0; return; }
+  if (gap > 1500 && e.fix < 1) { e.fix = 1; try { plug(e); } catch { } }
+  else if (gap > 3500 && e.fix < 2) { e.fix = 2; remake(e).catch(() => { }); }
+  else if (gap > 8000 && e.fix < 3) { e.fix = 3; say(e.st.getAudioTracks()[0]?.muted ? 'iPhoneがマイクを止めています。通話や録音のアプリ、YouTubeを開いているほかのタブを閉じて、もう一度押してください。' : 'マイクから音が来ていません。Bluetoothのイヤホンを外し、ページを読み込み直して、もう一度押してください。'); }
+}
+/* マイクを取り直す。動画の曲なら音の処理ごと作り直す(ファイルの曲は再生に使っているので残す) */
+async function remake(e) {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: e.want }); if (ear !== e) { st.getTracks().forEach(t => t.stop()); return; }
+  e.st.getTracks().forEach(t => { t.onended = null; t.stop(); }); e.st = st; ends(e);
+  if (!run || run.yt) { const old = ctx, hz = old.sampleRate; unplug(e); ctx = null; g = null; audio(); await tapReady(ctx); old.close().catch(() => { }); yt.d = null; trk = null; if (ctx.sampleRate !== hz) { if (cap) { cap.rows = []; cap.done = 0; cap.hz = ctx.sampleRate; } if (rec && run?.mode === 'score') rec = []; } if (rec && !rec.length) rec.rate = ctx.sampleRate; if (ear !== e) return; }
+  plug(e);
+}
+async function openMic() { const e = await hear('mic', { ...PLAIN, echoCancellation: !!set.spk, channelCount: 1 }); e.on = m => heard(m.d, m.t); e.ended = () => { if (run?.mic) stop(); }; }
+async function tryMic() {
+  if (run || batch) return; const b = $('micTry'); if (b.disabled) return; b.disabled = true; $('micOut').textContent = '6秒間、声を出してください。';
+  try { const e = await hear('mic', PLAIN); await new Promise(r => setTimeout(r, 6000)); const db = 20 * Math.log10(e.max + 1e-9); if (ear === e) { closeEar(); $('micOut').textContent = db < -100 ? '音が来ていません。ほかのアプリやタブを閉じ、Bluetoothのイヤホンを外して試してください。' : db < -40 ? `届いていますが、とても小さいです（最大 ${db.toFixed(0)}dB）。マイクに近づいてください。` : `マイクは使えています（最大 ${db.toFixed(0)}dB）。`; } else $('micOut').textContent = ''; }
+  catch (e) { closeEar(); session('playback'); $('micOut').textContent = micErr(e); } b.disabled = false;
+}
 
 /* 声の記録: raw=届いた時刻のまま, line=遅れを引いた線 */
 let raw, line, trk, rec = null, judged, tally;
@@ -157,7 +194,7 @@ async function start(mode) {
   if (starting) return; if (run) { stop(); return; } if (mode === 'score' && !ref.notes.length) { maker(true); $('maker').scrollIntoView({ block: 'center' }); say('音程バーがまだないので採点できません。先に作ってください。'); return; } starting = true; say(''); audio();
   try {
     if (mode !== 'play') { try { await openMic(); } catch (e) {
-      session('playback'); say(e.name === 'NotFoundError' ? 'マイクが見つかりません。接続を確認してください。' : (yt.can ? 'マイクを使えません。Safariのアドレス欄のメニューからこのサイトの設定を開き、マイクを「許可」にして、もう一度押してください。' : 'マイクを使えません。Claudeアプリの中ではマイクが動かないため、SafariやChromeでclaude.aiにログインしてこのページを開いてください。いま許可したところなら、もう一度押してください。')); return; } } else session('playback');
+      closeEar(); session('playback'); say(micErr(e)); return; } } else session('playback');
     const buf = song.play || song.buf; if (!buf && !song.yt) return;
     if (mode === 'score') { loopOn(false); if (pos > song.dur - 3 || pos * FPS < (ref.notes[0]?.a || 0) + 50) pos = Math.max(0, (ref.notes[0]?.a || 0) / FPS - 4); rec = []; result = null; rec.rate = ctx.sampleRate; clearVoice(); }
     else if (mode === 'prac') { clearVoice(); result = null; } if (song.dur && pos > song.dur - .3) pos = 0;
@@ -172,7 +209,7 @@ async function start(mode) {
 async function awake() { try { const w = await navigator.wakeLock?.request('screen'); if (run) wake = w; else w?.release(); } catch { } }
 function recBuffer() { const n = Math.round((rec[rec.length - 1].t - rec[0].t) * rec.rate) + 4096, b = new AudioBuffer({ numberOfChannels: 1, length: n, sampleRate: rec.rate }), x = b.getChannelData(0); for (const c of rec) { const o = Math.round((c.t - rec[0].t) * rec.rate); for (let i = 0; i < c.d.length && o + i < n; i++) x[o + i] = c.d[i] / 32768; } return { b, t: rec[0].t }; }
 /* 途中で画面を離れたときなど、採点せずに止める */
-function halt() { if (!run) return; const r = run; run = null; for (const s of [r.src, r.src2]) try { s?.stop(); } catch { } if (r.yt) yt.pause(); if (r.mode === 'cap') capRelease(); closeMic(); wake?.release?.().catch(() => { }); knobs(); }
+function halt() { if (!run) return; const r = run; run = null; for (const s of [r.src, r.src2]) try { s?.stop(); } catch { } if (r.yt) yt.pause(); closeMic(); wake?.release?.().catch(() => { }); knobs(); }
 function stop(natural) {
   if (batch && run?.mode === 'cap' && !natural) { abortBatch('まとめて作るのを止めました。'); return; }
   if (!run || run.ending) return; const r = run;
@@ -222,7 +259,7 @@ const yt = {
   },
   state(st) {
     if (!song?.yt) return; const v = this.p.getCurrentTime?.() || 0;
-    if (st === 1) { if (run?.mode === 'cap') this.speed(+$('mkRate').value); this.meta(); this.playing = true; this.sm = []; this.last = v; if (!run && performance.now() > this.hush) { say(''); run = { mode: 'play', yt: true, from: v, loop: null, mic: false, begin: 0 }; loopOn(false); knobs(); } else if (run) say(run.mode === 'cap' ? capMsg() : ''); }
+    if (st === 1) { if (run?.mode === 'cap') { this.speed(+$('mkRate').value); this.loud(true); } this.meta(); this.playing = true; this.sm = []; this.last = v; if (!run && performance.now() > this.hush) { say(''); run = { mode: 'play', yt: true, from: v, loop: null, mic: false, begin: 0 }; loopOn(false); knobs(); } else if (run) say(run.mode === 'cap' ? capMsg() : ''); }
     else if (st === 0) { if (run) stop(true); }
     else if (run && !run.ending && (st === 2 || st === 3)) { if (st === 2 && performance.now() < this.hush) return; this.playing = false; this.sm = []; this.last = v; if (st === 2) { if (run.mode === 'play' || run.mode === 'review') { pos = v; halt(); dirty = true; } else say('一時停止中です。動画を再生すると続きます。'); } }
   },
@@ -239,8 +276,10 @@ const yt = {
   },
   time() { return this.live ? performance.now() / 1000 * this.rate + this.off : this.last || pos; },
   at(c) { return (c + (this.d ?? 0)) * this.rate + this.off; },
+  /* 動画がミュートで始まることがあるので解除する。作成中は最大音量で流す */
+  loud(full) { try { this.p.unMute?.(); this.p.setVolume(full ? 100 : set.vol); } catch { } },
   speed(r) { try { this.p.setPlaybackRate(r); } catch { } },
-  play(t, r = 1) { this.speed(r); this.sm = []; this.playing = false; this.hush = 0; const st = this.p.getPlayerState?.(); this.last = this.p.getCurrentTime?.() || 0; if (st === -1 || st === 5 || st === undefined) this.p.loadVideoById({ videoId: song.yt, startSeconds: t }); else { if (Math.abs(this.last - t) > .4 || st === 0) this.p.seekTo(t, true); this.p.playVideo(); } if (r !== 1) setTimeout(() => { if (run?.mode === 'cap') this.speed(r); }, 1200); },
+  play(t, r = 1) { this.speed(r); this.loud(run?.mode === 'cap'); this.sm = []; this.playing = false; this.hush = 0; const st = this.p.getPlayerState?.(); this.last = this.p.getCurrentTime?.() || 0; if (st === -1 || st === 5 || st === undefined) this.p.loadVideoById({ videoId: song.yt, startSeconds: t }); else { if (Math.abs(this.last - t) > .4 || st === 0) this.p.seekTo(t, true); this.p.playVideo(); } if (r !== 1) setTimeout(() => { if (run?.mode === 'cap') this.speed(r); }, 1200); },
   pause(tail) { this.hush = performance.now() + 700; if (!tail) { this.playing = false; this.sm = []; } try { this.p?.pauseVideo(); if (this.rate !== 1) this.speed(1); } catch { } },
   leave() { if (this.p) { this.pause(); this.ok = false; } }
 };
@@ -272,26 +311,18 @@ async function refFile(file) {
 let cap = null; const capMsg = () => batch ? `まとめて作成中（${batch.i + 1}／${batch.q.length}曲目）。画面を開いたまま、静かにして置いておいてください。` : cap?.kind === 'mic' ? `動画の音を聴き取っています。イヤホンを外して音量を上げ、静かにしてお待ちください。バーは少し遅れて出てきます。` : '動画の音を解析しています。このタブは開いたままにします。バーは少し遅れて出てきます。';
 const pcm = x => { const q = new Int16Array(x.length); for (let i = 0; i < q.length; i++) q[i] = D.clamp(x[i], -1, 1) * 32767; return q; };
 async function listen(kind) {
-  audio(); say(''); let st; const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-  try {
-    if (kind === 'mic') { session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: plain }); }
-    else st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { ...plain, suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' });
-  } catch { session('playback'); say(kind === 'mic' ? 'マイクを使えませんでした。ブラウザの設定でこのページのマイクを許可して、もう一度押してください。' : 'タブの共有が許可されませんでした。'); return null; }
-  const drop = m => { st.getTracks().forEach(t => t.stop()); session('playback'); say(m); return null; };
-  if (!st.getAudioTracks().length) return drop('音が共有されていません。もう一度押して、共有の画面で「タブの音声も共有する」をオンにしてください。');
-  try { if (!ctx.tapOK) { await ctx.audioWorklet.addModule('tap.js?v=6'); ctx.tapOK = true; } } catch { return drop('このブラウザでは音を解析できません。Safari・Chromeの新しい版で試してください。'); }
-  return st;
+  say(''); let e; try { e = await hear(kind, PLAIN, true); } catch (x) { closeEar(); session('playback'); say(kind === 'mic' ? micErr(x) : 'タブの共有が許可されませんでした。'); return null; }
+  if (!e.st.getAudioTracks().length) { e.st.getTracks().forEach(t => t.stop()); session('playback'); say('音が共有されていません。もう一度押して、共有の画面で「タブの音声も共有する」をオンにしてください。'); return null; }
+  return e;
 }
 async function capture(kind, shared) {
-  if (run) halt(); if (!ready()) return; const st = shared || await listen(kind); if (!st) return;
-  const src = ctx.createMediaStreamSource(st), node = new AudioWorkletNode(ctx, 'tap', { channelCount: 2, channelCountMode: kind === 'mic' ? 'max' : 'explicit' }), mute = ctx.createGain(); mute.gain.value = 0; src.connect(node).connect(mute).connect(ctx.destination);
-  const s = song; if (!shared) s.voice = $('mkVoice').value; const from = !shared && ref.notes.length && pos > 3 ? pos : 0, c = cap = { kind, shared: !!shared, st, src, node, rows: [], hz: ctx.sampleRate, song: s, base: song.ref.f0.slice(), alts: song.ref.alts, lv: song.ref.lv, rate: 0, done: 0 };
-  node.port.onmessage = e => { if (run?.mode !== 'cap' || cap !== c || !yt.live) return; const t = songT(e.data.t); if (t < 0) return; if (yt.rate !== c.rate) { if (c.rows.length > 100) return; c.rate = yt.rate; c.rows = []; c.done = 0; } c.rows.push({ t, l: pcm(e.data.d), r: kind === 'tab' && e.data.e ? pcm(e.data.e) : null }); if ((c.rows.length - c.done) * 1024 / c.hz > 9 && !c.wait) preview(c); };
-  if (!shared) st.getTracks().forEach(t => t.onended = () => { if (run?.mode === 'cap') stop(); });
+  if (run) halt(); if (!ready()) return; const e = shared ? ear : await listen(kind); if (!e) return;
+  const s = song; if (!shared) s.voice = $('mkVoice').value; const from = !shared && ref.notes.length && pos > 3 ? pos : 0, c = cap = { kind, shared: !!shared, rows: [], hz: ctx.sampleRate, song: s, base: song.ref.f0.slice(), alts: song.ref.alts, lv: song.ref.lv, rate: 0, done: 0 };
+  e.on = m => { if (run?.mode !== 'cap' || cap !== c || !yt.live) return; const t = songT(m.t); if (t < 0) return; if (yt.rate !== c.rate) { if (c.rows.length > 100) return; c.rate = yt.rate; c.rows = []; c.done = 0; } c.rows.push({ t, l: pcm(m.d), r: kind === 'tab' && m.e ? pcm(m.e) : null }); if ((c.rows.length - c.done) * 1024 / c.hz > 9 && !c.wait) preview(c); };
+  if (!shared) e.ended = () => { if (run?.mode === 'cap') stop(); };
   loopOn(false); clearVoice(); result = null; pos = from; $('maker').hidden = true; const me = run = { mode: 'cap', yt: true, from, loop: null, mic: false, begin: 0 }; yt.play(from, +$('mkRate').value); knobs(); say(capMsg()); awake(); scrollTo(0, 0);
   setTimeout(() => { if (run === me && !me.on) say('動画の再生ボタンを押してください。再生が始まると、聴き取りも始まります。'); }, 2500);
 }
-function capRelease() { const c = cap; if (!c) return; try { c.src.disconnect(); c.node.disconnect(); } catch { } if (c.shared) return; c.st.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); }
 /* rows[a..b] を1本の音にして解析し、動画の時間軸の線 f に書き込む */
 async function lift(c, a, b, fs, label) {
   const R = c.rows.slice(a, b), n = R.length * 1024, buf = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: c.hz }), x = buf.getChannelData(0), y = buf.getChannelData(1);
@@ -370,19 +401,19 @@ async function addHistory(f) {
 }
 function abortBatch(msg) { if (!batch) return; batch.stop = true; batch.msg = msg; if (run) halt(); cap = null; batch.done?.({ ok: false, retry: true }); }
 async function runBatch(kind) {
-  const q = todo(); if (!q.length || batch) return; if (run) halt(); const st = await listen(kind); if (!st) { note($('msg').textContent); return; }
-  const b = batch = { kind, st, q, i: 0, stop: false, ok: 0, quiet: 0 }; note(''); show('sing'); st.getTracks().forEach(t => t.onended = () => abortBatch('音の共有が切れたので止めました。続きから再開できます。'));
+  const q = todo(); if (!q.length || batch) return; if (run) halt(); const st = await listen(kind); if (!st) { note($('msg').textContent); say(''); return; }
+  const b = batch = { kind, q, i: 0, stop: false, ok: 0, quiet: 0 }; note(''); show('sing'); st.ended = () => abortBatch('音の入力が切れたので止めました。続きから再開できます。');
   for (; b.i < q.length && !b.stop; b.i++) {
     const x = q[b.i], r = await makeOne(b, x); b.done = null; if (r.retry) break; x.st = r.ok ? 'ok' : r.msg; if (!r.ok) x.on = false; else b.ok++; keepList();
     b.quiet = r.quiet ? b.quiet + 1 : 0; if (b.quiet >= 2) { q.slice(b.i - 1, b.i + 1).forEach(y => { y.on = true; }); b.msg = r.msg === '再生が始まらない' ? '動画が自動で始まらないので止めました。もう一度押し、始まらなければ動画の再生ボタンを押してください。' : '2曲続けて音が届きませんでした。イヤホンを外し、音量を上げて、もう一度押してください。'; break; }
   }
-  if (run) halt(); batch = null; cap = null; st.getTracks().forEach(t => { t.onended = null; t.stop(); }); session('playback'); keepList(); knobs(); say(''); const left = todo().length, ng = q.filter(x => x.st && x.st !== 'ok' && !x.on).length;
+  if (run) halt(); batch = null; cap = null; closeEar(); keepList(); knobs(); say(''); const left = todo().length, ng = q.filter(x => x.st && x.st !== 'ok' && !x.on).length;
   if (!$('sing').hidden) show('songs'); $('bulk').scrollIntoView(); note(`${b.msg || '終わりました。'} ${b.ok}曲できました。${ng ? `${ng}曲は作れませんでした（理由はリストに出ています）。` : ''}${left ? `残り${left}曲。` : ''}`);
 }
 async function makeOne(b, x) {
   const s = await ytSong(x.v, x.n); if (s.ref.notes.length && s.ref.alts) return { ok: true }; s.voice = x.voice; let timer = 0;
   const done = new Promise(r => b.done = r); await use(s); if (b.stop) return { ok: false, retry: true }; if (yt.err) return { ok: false, msg: [101, 150].includes(yt.err) ? '埋め込み再生が禁止' : '再生できない動画' }; if (!yt.ok) return { ok: false, retry: !(b.msg = 'YouTubeに接続できないので止めました。') };
-  await capture(b.kind, b.st); const t0 = Date.now(); let on = false;
+  await capture(b.kind, true); const t0 = Date.now(); let on = false;
   timer = setInterval(() => { if (run?.on) on = true; const long = song === s && s.dur > 900, stuck = !on && Date.now() - t0 > 150000; if (long || stuck) { if (run) halt(); cap = null; b.done?.({ ok: false, msg: long ? '15分より長い' : '再生が始まらない', quiet: !long }); } }, 1000);
   const r = await done; clearInterval(timer); return r;
 }
@@ -398,7 +429,7 @@ $('imp').onchange = async e => { const f = e.target.files[0]; e.target.value = '
   const s = { id: 'y' + o.yt, yt: o.yt, name: String(o.name).slice(0, 200), ref: { f0, mono: false, ...D.segment(f0) }, voice: ['male', 'female'].includes(o.voice) ? o.voice : 'auto', ly: lyParse(lyText((Array.isArray(o.ly) ? o.ly : []).map(l => ({ t: Number.isFinite(l?.t) ? l.t : null, s: String(l?.s ?? '') })))), k: 0, off: num(o.off, 0), synced: !!o.synced, dur: num(o.dur, 0), added: Date.now() };
   mem.delete(s.id); await putSong(s); busy(''); show('sing'); await use(s); } catch { busy('うたすじの音程バーのデータではないようです。', 0); } };
 $('ytForm').onsubmit = e => { e.preventDefault(); addYt($('ytUrl').value); }; $('ytRef').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) refFile(f); }; $('copyYt').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('https://m.youtube.com/'); b.textContent = 'コピーしました'; } catch { b.textContent = 'コピーできません。入力してください'; } setTimeout(() => b.textContent = 'アドレスをコピー', 2500); };
-$('mkMic').onclick = () => capture('mic'); $('mkTab').onclick = () => capture('tab'); $('mkClose').onclick = () => maker(false); $('mkAgain').onclick = () => { show('sing'); maker(true); $('maker').scrollIntoView({ block: 'center' }); };
+$('micTry').onclick = tryMic; $('mkMic').onclick = () => capture('mic'); $('mkTab').onclick = () => capture('tab'); $('mkClose').onclick = () => maker(false); $('mkAgain').onclick = () => { show('sing'); maker(true); $('maker').scrollIntoView({ block: 'center' }); };
 $('mkRate').value = $('blRate').value = set.rate || '1'; $('mkRate').onchange = e => { set.rate = $('blRate').value = e.target.value; keep(); mkTime(); }; $('amt').onchange = e => setAmt(+e.target.value);
 for (const b of document.querySelectorAll('[data-off]')) b.onclick = () => nudge(+b.dataset.off);
 $('ytForm').hidden = $('impL').hidden = $('bulk').hidden = !yt.can; $('ytNo').hidden = yt.can; $('blTab').hidden = $('mkTab').hidden = !(navigator.mediaDevices?.getDisplayMedia && /Chrome|Edg/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent));

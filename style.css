@@ -115,3 +115,4 @@ ul{list-style:none;margin:0;padding:0}
 ol button{margin-top:6px}
 #bulk,#blTools{display:grid;gap:12px}#bulk h2{margin-bottom:0}#bulk p,#bulk form .url{margin:0}#blMsg{background:var(--pale);padding:10px 14px;border-radius:6px}#blGo{min-height:60px;font:400 19px/1.3 var(--sign)}
 #blList{max-height:420px;overflow-y:auto;border-block:1px solid var(--line)}#blList li{display:grid;grid-template-columns:28px minmax(0,1fr) 7.2em;gap:8px;align-items:center;padding-block:8px;border-bottom:1px solid var(--line)}#blList input{width:22px;height:22px;accent-color:var(--red)}#blList label{overflow-wrap:anywhere;line-height:1.35;font-weight:700}#blList small{display:block;font-size:14px;font-weight:500;color:var(--soft)}#blList .ok label{color:var(--soft)}#blList select{padding:6px}
+#lvl{display:grid;gap:4px;font-weight:700;font-variant-numeric:tabular-nums}#micTry{margin-bottom:8px}#micOut:empty{display:none}
