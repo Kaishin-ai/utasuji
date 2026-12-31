@@ -39,7 +39,7 @@ function work(op, a, onp) {
   if (wk === false) return local();
   return new Promise((ok, ng) => {
     try {
-      if (!wk) { wk = new Worker('worker.js?v=8'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
+      if (!wk) { wk = new Worker('worker.js?v=9'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
       const id = ++wid; jobs.set(id, { ok, ng, onp, local }); wk.postMessage({ id, op, a });
     } catch { wk = false; local().then(ok, ng); }
   });
@@ -127,7 +127,7 @@ const session = t => { try { if (navigator.audioSession) navigator.audioSession.
    iPhoneのSafariは、許可のあとで間をあけてつなぐと無音になったり、動画の再生で音の処理が止まったりする。
    部品を先に読み込んで許可の直後につなぎ、無音が続いたら つなぎ直し → 作り直し の順で自動復帰する。 */
 const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=8'); c.tapOK = true; } } catch { } };
+const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=9'); c.tapOK = true; } } catch { } };
 function plug(e) {
   unplug(e); const two = e.kind === 'tab' || e.two; e.src = ctx.createMediaStreamSource(e.st); e.mute = ctx.createGain(); e.mute.gain.value = 0;
   const got = m => { let k = 0; for (let i = 0; i < m.d.length; i += 4) k = Math.max(k, Math.abs(m.d[i])); e.fr = performance.now(); if (k > 1e-6) e.at = e.fr; e.pk = Math.max(k, e.pk * .8); e.max = Math.max(e.max, k); e.on?.(m); };
@@ -178,14 +178,18 @@ let raw, line, trk, rec = null, judged, tally;
 function clearVoice() { const n = ref.f0.length + 120; raw = { p: new Float32Array(n).fill(NaN), db: new Float32Array(n).fill(-120) }; line = new Float32Array(n).fill(NaN); judged = new Float32Array(ref.notes.length).fill(NaN); tally = [0, 0]; dirty = true; }
 /* マイクで聴き取った音程バーは、作った時点でマイクの遅れを含んでいるので0から始める */
 const lagKind = () => song.yt ? song.mk || 'mic' : 'file', sec = ms => `${ms < 0 ? '－' : ''}${(Math.abs(ms) / 1000).toFixed(2)}秒`; let lagT = 0;
-function loadLag() { const k = lagKind(); set.lag = song.lag ?? set.lags[k] ?? (k === 'mic' ? 0 : 120); keep(); $('lag').value = set.lag; $('lagO').textContent = sec(set.lag); $('lagOut').textContent = ''; }
+/* 手動の値(hand)と自動で測った値(lag)は別に持つ。自動補正がオフのときは、手動の値だけを使い、勝手に変えない */
+const lagBase = () => { const k = lagKind(), d = k === 'file' ? 120 : 0; return set.auto ? song.lag ?? set.lags[k] ?? d : song.hand ?? set.hand?.[k] ?? d; };
+const lagShow = () => { $('lag').value = set.lag; $('lagO').textContent = sec(set.lag); $('auto').checked = !!set.auto; $('offRow').hidden = !song.yt; };
+function loadLag() { set.lag = lagBase(); keep(); lagShow(); $('lagOut').textContent = ''; }
+function byHand(ms) { set.auto = false; relag(D.clamp(Math.round(ms / 10) * 10, -300, 600)); lagShow(); }
 /* 直前の歌とお手本から、ズレを測って合わせる。大きなズレは音程バーの位置の間違いとみなす */
 function measure() {
   if (run || !raw) return null; const l = D.measureLag(raw.p, ref.f0, 0, ref.f0.length); if (l === null) return null; let ms = l * 10, moved = 0;
-  if (song.yt && (l > 60 || l < -30)) { const base = song.lag ?? set.lags[lagKind()] ?? (lagKind() === 'mic' ? 0 : 120); moved = (ms - base) / 1000; song.off = +((song.off || 0) + moved).toFixed(2); song.synced = true; ms = base; applyKey(); offShow(); judged = new Float32Array(ref.notes.length).fill(NaN); putSong(song); }
+  if (song.yt && (l > 60 || l < -30)) { const base = lagBase(); moved = (ms - base) / 1000; song.off = +((song.off || 0) + moved).toFixed(2); song.synced = true; ms = base; applyKey(); offShow(); judged = new Float32Array(ref.notes.length).fill(NaN); putSong(song); }
   relag(ms); return { total: l * 10, ms, moved };
 }
-function relag(ms) { set.lag = ms; set.lags[lagKind()] = ms; song.lag = ms; const so = song; clearTimeout(lagT); lagT = setTimeout(() => { if (!so.demo) putSong(so); }, 500); keep(); knobs(); const l = Math.round(ms / 10); line.fill(NaN); for (let i = 0; i < raw.p.length; i++) if (i + l >= 0 && i + l < raw.p.length) line[i] = raw.p[i + l]; dirty = true; }
+function relag(ms) { set.lag = ms; if (set.auto) { set.lags[lagKind()] = ms; song.lag = ms; } else { set.hand = { ...set.hand, [lagKind()]: ms }; song.hand = ms; } const so = song; clearTimeout(lagT); lagT = setTimeout(() => { if (!so.demo) putSong(so); }, 500); keep(); knobs(); const l = Math.round(ms / 10); line.fill(NaN); for (let i = 0; i < raw.p.length; i++) if (i + l >= 0 && i + l < raw.p.length) line[i] = raw.p[i + l]; dirty = true; }
 const songT = c => { if (run.yt) return yt.at(c); let t = run.from + c - run.t0; if (run.loop && t >= run.loop[1]) t = run.loop[0] + (t - run.loop[0]) % (run.loop[1] - run.loop[0]); return t; };
 let last = { p: NaN, at: 0 };
 function heard(d, t) {
@@ -233,10 +237,10 @@ function finish(from, to) {
   if (song.yt && !song.synced) {                  // 動画と曲ファイルの頭のずれを、最初の採点の歌声で合わせる
     const l = D.findOffset(raw.p, ref.f0, 0, raw.p.length); if (l !== null) { song.synced = true; if (Math.abs(l * 10 - set.lag) > 150) { song.off = +((song.off || 0) + l / 100 - set.lag / 1000).toFixed(2); applyKey(); judged = new Float32Array(ref.notes.length).fill(NaN); offShow(); } putSong(song); }
   }
-  let wide = null; if (D.findLag(raw.p, ref.f0, from, to) === null || Math.abs(D.measureLag(raw.p, ref.f0, from, to) ?? 0) > 60) wide = measure();
-  const s = D.score(raw, ref, [from, to], { tol: +set.tol, lag: Math.round(set.lag / 10) }); pos = from / FPS; dirty = true;
+  let wide = null; if (set.auto && lagKind() === 'file' && (D.findLag(raw.p, ref.f0, from, to) === null || Math.abs(D.measureLag(raw.p, ref.f0, from, to) ?? 0) > 60)) wide = measure();
+  const s = D.score(raw, ref, [from, to], { tol: +set.tol, lag: Math.round(set.lag / 10), fixed: !set.auto }); pos = from / FPS; dirty = true;
   if (!s.ok) { say(s.voiced < 2 ? '声がほとんど届きませんでした。マイクの選択と、イヤホンのマイクを確認してください。' : '採点には、お手本のある部分を2秒以上歌う必要があります。'); return; }
-  s.moved = wide?.moved || 0; if (s.lagFound) relag(s.lag); s.from = from; s.to = to; result = s; s.notes.forEach((r, i) => judged[i] = r === null ? NaN : r);
+  s.moved = wide?.moved || 0; s.auto = !!set.auto; if (s.lagFound && set.auto) relag(s.lag); s.from = from; s.to = to; result = s; s.notes.forEach((r, i) => judged[i] = r === null ? NaN : r);
   const c = {}; for (const t of s.tech) c[t.k] = (c[t.k] || 0) + 1;
   const p = { id: 'p' + Date.now(), song: song.id, name: song.name, v: 2, at: Date.now(), total: +s.total.toFixed(3), hit: Math.round(s.hit), parts: Object.fromEntries(Object.entries(s.parts).map(([k, v]) => [k, v === null ? null : Math.round(v)])), tech: c, key: song.k || 0, tol: +set.tol };
   s.best = Math.max(0, ...plays.filter(x => x.song === song.id && x.v === 2).map(x => x.total)); plays.unshift(p); plays = plays.slice(0, 500); save('-log', plays); remote?.doc(p.id).set({ ...p, kind: 'play' }).catch(() => { });
@@ -296,7 +300,7 @@ const yt = {
 };
 const subYt = () => $('sub').textContent = `YouTube${song.dur ? '　' + mmss(song.dur * FPS) : ''}　${song.ref.notes.length ? `音符 ${song.ref.notes.length}` : '音程バー未作成'}`;
 const offShow = () => $('offO').textContent = `${(song.off || 0) >= 0 ? '＋' : '－'}${Math.abs(song.off || 0).toFixed(2)}秒`;
-function nudge(d) { halt(); song.off = +((song.off || 0) + d).toFixed(2); song.synced = true; result = null; applyKey(); clearVoice(); offShow(); putSong(song); }
+function nudge(d) { if (run?.mode === 'cap') return; set.auto = false; song.off = d === 0 ? 0 : +((song.off || 0) + d).toFixed(2); song.synced = true; result = null; applyKey(); judged = new Float32Array(ref.notes.length).fill(NaN); tally = [0, 0]; if (run) run.redo = true; offShow(); lagShow(); keep(); putSong(song); drawResult(); dirty = true; }
 const vid = u => (u.trim().match(/(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/) || u.trim().match(/^([\w-]{11})$/))?.[1];
 async function ytSong(v, name) { const id = 'y' + v; let s = song?.id === id ? song : await getSong(id); if (!s) { s = { id, yt: v, name: name || 'YouTubeの動画', ref: EMPTY(), voice: 'auto', ly: [], k: 0, off: 0, dur: 0, added: Date.now() }; await putSong(s); } return s; }
 async function addYt(url) {
@@ -491,7 +495,7 @@ function live(t) {
   for (let i = 0; i < ref.notes.length; i++) { const n = ref.notes[i]; if (n.b > f) break; if (judged[i] === judged[i] || n.a < run.begin - 5 && !run.loop || n.b < f - 100 && !redo) continue;
     const r = D.judge(n, line, +set.tol); judged[i] = r.r; if (r.v < .15) { judged[i] = NaN; continue; } tally[0] += r.r * r.len; tally[1] += r.len;
     if (n.b > f - 100 && r.len > 22 && performance.now() - callAt > 500) { callAt = performance.now(); const c = $('call'); c.textContent = r.r >= .85 ? 'ぴったり' : r.r >= .5 ? 'おしい' : r.dev > 0 ? '高い' : '低い'; c.style.color = r.r >= .5 ? 'var(--good)' : 'var(--off)'; c.className = ''; void c.offsetWidth; c.className = 'on'; } }
-  if (!run.loop && ctx.currentTime - run.lagAt > 5 && tally[1] > 350 && !(song.yt && !song.synced)) { run.lagAt = ctx.currentTime; const to = Math.min(ref.f0.length, Math.round(f)), l = D.findLag(raw.p, ref.f0, Math.max(run.begin, to - 3000), to); if (l !== null && Math.abs(l * 10 - set.lag) > 20) { relag(l * 10); judged.fill(NaN); tally = [0, 0]; run.redo = true; } }
+  if (set.auto && !run.loop && ctx.currentTime - run.lagAt > 5 && tally[1] > 350 && !(song.yt && !song.synced)) { run.lagAt = ctx.currentTime; const to = Math.min(ref.f0.length, Math.round(f)), l = D.findLag(raw.p, ref.f0, Math.max(run.begin, to - 3000), to); if (l !== null && Math.abs(l * 10 - set.lag) > 20) { relag(l * 10); judged.fill(NaN); tally = [0, 0]; run.redo = true; } }
 }
 function tick() {
   if (run?.yt) yt.clock(); if (song && !$('sing').hidden && (run || dirty)) { const t = now(), dur = song.dur || 600; if (run?.mic && !run.ending && (!run.yt || yt.live)) live(t); drawRoll(t); drawMap(t); readout(t); drawLyric(); if (run && !dragging) $('seek').value = t / dur * 1000; if (!run) { dirty = false; $('seek').value = pos / dur * 1000; } $('seek').setAttribute('aria-valuetext', mmss(t * FPS)); }
@@ -542,7 +546,7 @@ function drawResult() {
   <h2>テクニック</h2><ul class="tech">${Object.keys(TECH).map(k => { const L = r.tech.filter(t => t.k === k); return `<li class="${L.length ? '' : 'none'}"><span>${TECH[k][0]}</span><b>${L.length}</b>回<p>${esc(techNote(k, L))}</p></li>`; }).join('')}</ul>
   <h2>一致が低いフレーズ</h2><ul class="phr">${worst.map(p => `<li class="${p.r < 60 ? 'bad' : ''}"><span>${mmss(p.a)}</span><i><u style="width:${p.r}%"></u></i><b>${Math.round(p.r)}%</b><button data-p="${p.a}">練習</button></li>`).join('')}</ul>
   <h2>歌の全体</h2><canvas id="over" aria-label="曲全体の音程一致。青は合った音、赤は外れた音"></canvas>
-  <dl class="facts" style="margin-top:16px"><div><dt>音程正確率</dt><dd>${r.hit.toFixed(0)}%</dd></div><div><dt>特に正確（±20セント）</dt><dd>${r.gold.toFixed(0)}%</dd></div><div><dt>ビブラート</dt><dd>上手さ${r.vibSkill || '－'}／10、${r.vibSec.toFixed(1)}秒</dd></div><div><dt>ロングトーン</dt><dd>上手さ${r.longSkill || '－'}／10</dd></div><div><dt>高さの偏り</dt><dd>${Math.round(r.dev) > 0 ? '＋' : Math.round(r.dev) < 0 ? '－' : ''}${Math.abs(r.dev).toFixed(0)}セント</dd></div><div><dt>出した音域</dt><dd>${noteName(r.lo)}〜${noteName(r.hi)}</dd></div><div><dt>採点した長さ</dt><dd>${r.sung.toFixed(0)}秒</dd></div><div><dt>声のズレ</dt><dd>${r.lagFound ? `${sec(r.lag)}（自動で合わせました）` : '測れず'}${r.moved ? `<br>音程バーも${sec(Math.round(r.moved * 1000))}動かしました` : ''}</dd></div></dl>
+  <dl class="facts" style="margin-top:16px"><div><dt>音程正確率</dt><dd>${r.hit.toFixed(0)}%</dd></div><div><dt>特に正確（±20セント）</dt><dd>${r.gold.toFixed(0)}%</dd></div><div><dt>ビブラート</dt><dd>上手さ${r.vibSkill || '－'}／10、${r.vibSec.toFixed(1)}秒</dd></div><div><dt>ロングトーン</dt><dd>上手さ${r.longSkill || '－'}／10</dd></div><div><dt>高さの偏り</dt><dd>${Math.round(r.dev) > 0 ? '＋' : Math.round(r.dev) < 0 ? '－' : ''}${Math.abs(r.dev).toFixed(0)}セント</dd></div><div><dt>出した音域</dt><dd>${noteName(r.lo)}〜${noteName(r.hi)}</dd></div><div><dt>採点した長さ</dt><dd>${r.sung.toFixed(0)}秒</dd></div><div><dt>声のズレ</dt><dd>${r.auto ? r.lagFound ? `${sec(r.lag)}（自動で合わせました）` : '測れず' : `${sec(r.lag)}（手動の設定で採点）${r.lagSeen !== null && Math.abs(r.lagSeen - r.lag) > 30 ? `<br>歌声から測ると${sec(r.lagSeen)}` : ''}`}${r.moved ? `<br>音程バーも${sec(Math.round(r.moved * 1000))}動かしました` : ''}</dd></div></dl>
   ${r.skipped ? `<p class="note">声のなかった${r.skipped.toFixed(0)}秒は、間奏とみなして採点から外しました。</p>` : ''}<p class="note">DAM「精密採点Ai」の構成と公開されている目安に近づけた計算です。本家の計算方法は非公開なので、同じ点数にはなりません。</p>
   <div class="acts"><button class="go" data-act="again">もう一度うたう</button>${rec?.length ? '<button data-act="review">録音を聴く</button>' : ''}</div></div>`;
 }
@@ -571,7 +575,7 @@ function knobs() {
 }
 $('go').onclick = () => start('score'); $('play').onclick = () => start('play'); $('prac').onclick = () => start('prac');
 $('gvo').oninput = e => { set.gvo = +e.target.value; mix(); knobs(); keep(); }; $('vol').oninput = e => { set.vol = +e.target.value; mix(); knobs(); keep(); };
-$('tol').onchange = e => { set.tol = e.target.value; keep(); dirty = true; }; $('spk').onchange = e => { set.spk = e.target.checked; keep(); }; $('lag').oninput = e => relag(+e.target.value);
+$('tol').onchange = e => { set.tol = e.target.value; keep(); dirty = true; }; $('spk').onchange = e => { set.spk = e.target.checked; keep(); }; $('lag').oninput = e => byHand(+e.target.value); for (const b of document.querySelectorAll('[data-lag]')) b.onclick = () => byHand(set.lag + +b.dataset.lag); $('auto').onchange = e => { set.auto = e.target.checked; relag(lagBase()); lagShow(); };
 $('keyU').onclick = () => setKey(1); $('keyD').onclick = () => setKey(-1);
 $('loop').onclick = () => { if (!ref.phrases.length) { say('音程バーがないので、フレーズに分けられません。'); return; } if (loop) { const was = run?.mode; const p = now(); halt(); loopOn(false); pos = Math.min(p, song.dur); if (was) start(was); return; } loopOn([0, 1]); toPhrase(phraseAt(now() * FPS)); };
 $('prevP').onclick = () => toPhrase(phraseAt(now() * FPS + 122) - 1); $('nextP').onclick = () => toPhrase(phraseAt(now() * FPS + 122) + 1);

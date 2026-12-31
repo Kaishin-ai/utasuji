@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header>
@@ -84,9 +84,12 @@
       <summary>マイクと遅れの設定</summary>
       <button id="micTry" type="button">マイクを試す（6秒）</button><p id="micOut" role="status"></p>
       <label class="chk" for="spk"><input id="spk" type="checkbox"> スピーカーで鳴らす（曲の音がマイクに入るのを抑える。採点の正確さは落ちます）</label>
+            <div class="off fine"><span>声の線の位置（マイクの遅れ） <output id="lagO"></output></span><button data-lag="-50" type="button">－0.05</button><button data-lag="-10" type="button">－0.01</button><button data-lag="10" type="button">＋0.01</button><button data-lag="50" type="button">＋0.05</button></div>
+      <input id="lag" type="range" min="-300" max="600" step="10" aria-label="声の線の位置">
+      <p>自分の声の線が、音程バーより右に出るときは＋、左に出るときは－にします。歌い終わったあとに動かすと、直前の歌の線がその場で動きます。</p>
+      <div class="off fine" id="offRow" hidden><span>音程バーの位置 <output id="offO"></output></span><button data-off="-0.5" type="button">－0.5</button><button data-off="-0.05" type="button">－0.05</button><button data-off="0.05" type="button">＋0.05</button><button data-off="0.5" type="button">＋0.5</button><button data-off="0" type="button" class="zero">0に戻す</button><p>音程バーが、動画の歌より早く動くときは＋、遅れるときは－にします。</p></div>
       <button id="lagGo" type="button">直前の歌からズレを測る</button><p id="lagOut" role="status"></p>
-      <label for="lag"><span>マイクの遅れ <output id="lagO"></output></span><input id="lag" type="range" min="-300" max="600" step="10"></label>
-      <p>有線イヤホンがいちばん正確です。遅れは採点のたびに歌声から測り直して、曲ごとに自動で保存します。</p>
+      <label class="chk" for="auto"><input id="auto" type="checkbox"> 歌うたびに自動で合わせる（手動の値は使いません）</label>
     </details>
   </section>
 </main>
@@ -138,7 +141,6 @@
         </div>
         <div id="ytIn" class="sub" hidden>
           <button id="mkAgain">音程バーを作り直す</button>
-          <div class="off"><span>音程バーの位置</span><button data-off="-0.5" aria-label="0.5秒早く">－0.5</button><button data-off="-0.05" aria-label="0.05秒早く">－0.05</button><output id="offO"></output><button data-off="0.05" aria-label="0.05秒遅く">＋0.05</button><button data-off="0.5" aria-label="0.5秒遅く">＋0.5</button></div>
           <button id="exp">音程バーのデータを書き出す</button>
           <p>AirDropなどで別の端末へ送り、「音程バーのデータを読み込む」で開けます。</p>
         </div>
@@ -152,7 +154,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="dsp.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

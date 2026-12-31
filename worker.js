@@ -1,4 +1,4 @@
-importScripts('dsp.js?v=8');
+importScripts('dsp.js?v=9');
 onmessage = e => {
   const { id, op, a } = e.data, progress = p => postMessage({ id, p });
   try {

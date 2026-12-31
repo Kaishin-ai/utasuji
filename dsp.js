@@ -380,7 +380,7 @@
   }
   function score(raw, ref, range, opt = {}) {
     const tol = opt.tol || .5, n = raw.p.length, [from, to] = range;
-    const c0 = clean(raw.p, raw.db), auto = findLag(c0.y, ref.f0, from, to), lag = auto === null ? opt.lag || 0 : auto;
+    const c0 = clean(raw.p, raw.db), auto = findLag(c0.y, ref.f0, from, to), lag = auto === null || opt.fixed ? opt.lag || 0 : auto;
     const shift = (a, fill) => { const o = new Float32Array(n).fill(fill); for (let i = from; i < to; i++) if (i + lag >= 0 && i + lag < n) o[i] = a[i + lag]; return o; };
     const { y, segs } = clean(shift(raw.p, NaN), shift(raw.db, -120)), db = shift(raw.db, -120);
     let voiced = 0; for (const p of y) if (p === p) voiced++;
@@ -425,7 +425,7 @@
     }
     const ai = phr.reduce((s, f) => s + f.ai * f.len, 0) / tot;
     const vp = Array.from(y).filter(p => p === p);
-    return { ok: true, ...total(parts, ai), ai, expr, gold: golds / tot * 100, vibSkill: vib.length ? Math.round(clamp(vibPt / 10, 1, 10)) : 0, vibSec: vsec, longSkill: lq === null ? 0 : Math.round(clamp(lq / 10, 1, 10)), parts, hit: hits / tot * 100, dev: median(devs), wob, beat, dyn, lag: lag * 10, lagFound: auto !== null, skipped, sung: tot / FPS,
+    return { ok: true, ...total(parts, ai), ai, expr, gold: golds / tot * 100, vibSkill: vib.length ? Math.round(clamp(vibPt / 10, 1, 10)) : 0, vibSec: vsec, longSkill: lq === null ? 0 : Math.round(clamp(lq / 10, 1, 10)), parts, hit: hits / tot * 100, dev: median(devs), wob, beat, dyn, lag: lag * 10, lagFound: auto !== null, lagSeen: auto === null ? null : auto * 10, skipped, sung: tot / FPS,
       high: highs.length > 1 ? mean(highs) * 100 : null, highNote: top, jump: jumps.length > 1 ? mean(jumps) * 100 : null, lo: quant(vp, .02), hi: quant(vp, .98), tech, phrases: phr, notes: js.map(j => j ? j.r : null), y };
   }
 
