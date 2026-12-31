@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header>
@@ -16,6 +16,7 @@
     <nav aria-label="画面">
       <button data-view="sing" aria-current="page">うたう</button>
       <button data-view="result">採点</button>
+      <button data-view="vib">ビブラート</button>
       <button data-view="songs">曲</button>
       <button data-view="log">きろく</button>
     </nav>
@@ -94,6 +95,38 @@
   </section>
 </main>
 
+<main id="vib" hidden>
+  <section class="top">
+    <div class="in">
+      <div class="titles"><h2>ビブラートの練習</h2><p id="vbSub"></p></div>
+      <div class="live" aria-live="off">
+        <div><span>速さ</span><b id="vbR">－</b></div>
+        <div><span>深さ</span><b id="vbD">－</b></div>
+        <div><span>そろい</span><b id="vbQ">－</b></div>
+        <div><span>いまの声</span><b id="vbN">－</b></div>
+      </div>
+    </div>
+  </section>
+  <div class="stage"><canvas id="wave" role="img" aria-label="音程バーの上に、お手本のゆれと自分の声のゆれを重ねた波形"></canvas><div id="vbHint" aria-hidden="true"></div></div>
+  <section class="in ctl">
+    <p id="vbMsg" class="note2" role="status" hidden></p>
+    <div class="main"><button id="vbGo" class="go">練習をはじめる</button><button id="vbEx">お手本を聴く</button><button id="vbZero">結果を消す</button></div>
+    <ul class="legend"><li class="g">お手本のゆれ</li><li class="v">自分の声</li><li class="ok">目標どおりの所</li><li class="ng">外れた所</li><li class="vol">声の大きさ（下の帯）</li></ul>
+    <div id="vbOut"></div>
+    <div class="knobs">
+      <label for="vbRate"><span>ゆれの速さ</span><select id="vbRate"><option value="3">1秒に3回</option><option value="4">1秒に4回</option><option value="5">1秒に5回</option><option value="6">1秒に6回</option></select></label>
+      <label for="vbDep"><span>ゆれの深さ</span><select id="vbDep"><option value="30">浅い ±30</option><option value="50">ふつう ±50</option><option value="80">深い ±80</option></select></label>
+      <label for="vbHow"><span>声の高さ</span><select id="vbHow"><option value="auto">好きな高さで</option><option value="fix">高さを決める</option><option value="song">いまの曲の長い音</option></select></label>
+      <div class="key" id="vbKey"><span>音</span><div><button id="vbDn" aria-label="低くする">－</button><output id="vbP"></output><button id="vbUp" aria-label="高くする">＋</button></div></div>
+    </div>
+    <details><summary>練習のしかた</summary>
+      <ol><li>「まっすぐ」の間は、ゆらさずに「アー」と伸ばします。</li><li>「ゆらす」に入ったら、バーの上下へ声を行き来させます。最初は「1秒に3回」で、ゆっくり大きく動かします。</li><li>波の幅と間隔がそろってきたら、速さを上げます。このアプリの採点では、1秒に5回以上、±35以上のゆれが高く評価されます。</li></ol>
+      <p>お手本の波と、山の位置がぴったり重なる必要はありません。速さ、深さ、そろい具合だけを見ています。</p>
+      <p>深さの単位はセントで、100が鍵盤1つ分です。</p>
+    </details>
+  </section>
+</main>
+
 <main id="result" hidden></main>
 
 <main id="songs" hidden>
@@ -154,7 +187,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="dsp.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

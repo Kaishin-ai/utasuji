@@ -75,6 +75,9 @@ r = sing({ lag: 8, dyn: 5, vib: [3, 13] }); check('短すぎる揺れをこぶ�
   q = T([100, 100, 100, 100, 100], 100); check('全項目満点 → 100点', q.total === 100 && q.bonus === 0);
   q = T([15, 40, 40, 60, 40], 15); check('大きく外した歌 → 60点未満', q.total < 60, q.total.toFixed(1)); }
 { const u = new Float32Array(n + 1200).fill(NaN); ref.f0.forEach((p, i) => { if (p === p) u[i + 730] = p - 12 + (rnd() - .5) * .4; }); const l = D.findOffset(u, ref.f0, 0, u.length); check('動画の頭のずれ(7.3秒)', l !== null && Math.abs(l - 730) <= 3, l); }
+/* 3c. ビブラート練習の測定 */
+for (const [r, d] of [[3, 80], [5, 50], [6, 30]]) { const f = new Float32Array(450).fill(NaN); for (let i = 30; i < 430; i++) f[i] = 57 + d / 100 * Math.sin(2 * Math.PI * r * i / 100); const w = D.swing(track(voice(f, 48000), 48000, 450).p, 60, 420); check(`練習の測定 1秒に${r}回・±${d}`, Math.abs(w.rate - r) < .15 && Math.abs(w.depth / d - 1) < .15 && w.reg > 85, `${w.rate.toFixed(2)}回 ±${w.depth.toFixed(0)} そろい${w.reg.toFixed(0)}`); }
+{ const f = new Float32Array(450).fill(57), w = D.swing(track(voice(f, 48000), 48000, 450).p, 60, 420); check('まっすぐな声は揺れとしない', w.rate === 0); }
 /* 4. キー変更 */
 for (const k of [-4, 3]) { const f = new Float32Array(300).fill(60), x = voice(f, 48000), t0 = performance.now(), y = D.pitchShift([x, x], 48000, k)[0], q = track(y, 48000, 300).p.slice(40, 260); check(`キー${k}`, y.length === x.length && Math.abs(D.median(q) - 60 - k) < .08, `${(D.median(q) - 60).toFixed(2)}半音 3秒→${(performance.now() - t0).toFixed(0)}ms`); }
 console.log(fail ? `\n${fail}件失敗` : '\nすべて成功'); process.exit(fail ? 1 : 0);

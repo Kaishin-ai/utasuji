@@ -117,3 +117,12 @@ ol button{margin-top:6px}
 #blList{max-height:420px;overflow-y:auto;border-block:1px solid var(--line)}#blList li{display:grid;grid-template-columns:28px minmax(0,1fr) 7.2em;gap:8px;align-items:center;padding-block:8px;border-bottom:1px solid var(--line)}#blList input{width:22px;height:22px;accent-color:var(--red)}#blList label{overflow-wrap:anywhere;line-height:1.35;font-weight:700}#blList small{display:block;font-size:14px;font-weight:500;color:var(--soft)}#blList .ok label{color:var(--soft)}#blList select{padding:6px}
 #lvl{display:grid;gap:4px;font-weight:700;font-variant-numeric:tabular-nums}#micTry,#lagGo{margin-bottom:8px}#micOut:empty,#lagOut:empty{display:none}
 .fine{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px}.fine span{display:flex;justify-content:space-between}.fine p,.fine .zero{grid-column:1/-1;text-align:left;margin:0}.fine .zero{justify-self:start;padding-inline:14px}#lag{width:100%;margin-block:8px}#lagGo{margin-top:14px}
+@media(max-width:480px){nav{margin-left:-8px}nav button{padding-inline:8px}}
+@media(max-width:359px){nav button{padding-inline:4px;font-size:15px}}
+#wave{display:block;width:100%;height:clamp(280px,46vh,440px);touch-action:pan-y;cursor:grab}
+#vbHint{position:absolute;top:8px;left:0;right:0;text-align:center;font:400 22px/1.2 var(--sign);pointer-events:none}
+.note2{background:var(--pale);padding:10px 14px;border-radius:6px;max-width:none;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}.legend li{display:flex;align-items:center;gap:6px}.legend li::before{content:"";width:22px;border-top:4px solid var(--blue)}.legend .g::before{border-top:3px dashed var(--soft)}.legend .ok::before{border-color:var(--gold)}.legend .ng::before{border-color:var(--off)}.legend .vol::before{border:0;height:12px;background:repeating-linear-gradient(90deg,var(--blue) 0 2.5px,transparent 2.5px 4px)}
+#vib ol{margin:0;padding-left:1.4em}
+#vbOut:empty{display:none}#vbOut h3{margin:6px 0 4px}#vbOut .big{font:400 40px/1.1 var(--sign);margin:0}
+#vbOut table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:10px}#vbOut th,#vbOut td{padding:4px 2px;text-align:right;border-bottom:1px solid var(--line)}#vbOut th{font-size:14px}#vbOut :is(th,td):first-child{text-align:left}#vbOut td button{padding:4px 10px}

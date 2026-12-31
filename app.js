@@ -39,12 +39,13 @@ function work(op, a, onp) {
   if (wk === false) return local();
   return new Promise((ok, ng) => {
     try {
-      if (!wk) { wk = new Worker('worker.js?v=9'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
+      if (!wk) { wk = new Worker('worker.js?v=10'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
       const id = ++wid; jobs.set(id, { ok, ng, onp, local }); wk.postMessage({ id, op, a });
     } catch { wk = false; local().then(ok, ng); }
   });
 }
-const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
+let vb = null;                                 // ビブラート練習中の状態
+const say = t => { const m = $(vb ? 'vbMsg' : 'msg'); m.hidden = !t; m.textContent = t || ''; };
 const busy = (t, p) => { $('work').hidden = !t; if (t) { $('workT').textContent = t; if (p == null) $('workP').removeAttribute('value'); else $('workP').value = p; } };
 
 /* ---------- 曲 ---------- */
@@ -127,7 +128,7 @@ const session = t => { try { if (navigator.audioSession) navigator.audioSession.
    iPhoneのSafariは、許可のあとで間をあけてつなぐと無音になったり、動画の再生で音の処理が止まったりする。
    部品を先に読み込んで許可の直後につなぎ、無音が続いたら つなぎ直し → 作り直し の順で自動復帰する。 */
 const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=9'); c.tapOK = true; } } catch { } };
+const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=10'); c.tapOK = true; } } catch { } };
 function plug(e) {
   unplug(e); const two = e.kind === 'tab' || e.two; e.src = ctx.createMediaStreamSource(e.st); e.mute = ctx.createGain(); e.mute.gain.value = 0;
   const got = m => { let k = 0; for (let i = 0; i < m.d.length; i += 4) k = Math.max(k, Math.abs(m.d[i])); e.fr = performance.now(); if (k > 1e-6) e.at = e.fr; e.pk = Math.max(k, e.pk * .8); e.max = Math.max(e.max, k); e.on?.(m); };
@@ -450,8 +451,8 @@ for (const b of document.querySelectorAll('[data-off]')) b.onclick = () => nudge
 $('ytForm').hidden = $('impL').hidden = $('bulk').hidden = !yt.can; $('ytNo').hidden = yt.can; $('blTab').hidden = $('mkTab').hidden = !(navigator.mediaDevices?.getDisplayMedia && /Chrome|Edg/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent));
 
 /* ---------- 譜面 ---------- */
-let dirty = true, col = {}, shown = 0, callAt = 0;
-function colors() { const s = getComputedStyle(document.documentElement), p = document.createElement('i'); document.body.append(p); for (const k of ['red', 'bg', 'ink', 'soft', 'line', 'pale', 'blue', 'bar', 'off', 'gold']) { p.style.color = `var(--${k})`; col[k] = getComputedStyle(p).color; } p.remove(); dirty = true; }
+let dirty = true, vbDirty = true, col = {}, shown = 0, callAt = 0;
+function colors() { const s = getComputedStyle(document.documentElement), p = document.createElement('i'); document.body.append(p); for (const k of ['red', 'bg', 'ink', 'soft', 'line', 'pale', 'blue', 'bar', 'off', 'gold']) { p.style.color = `var(--${k})`; col[k] = getComputedStyle(p).color; } p.remove(); dirty = vbDirty = true; }
 function fit(c) { const r = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); return [x, w, h]; }
 const near = (u, j) => { let t = ref.f0[j]; if (t !== t || t === undefined) { t = null; for (let k = 1; k < 80 && t === null; k++) { if (ref.f0[j - k] === ref.f0[j - k] && ref.f0[j - k] !== undefined) t = ref.f0[j - k]; else if (ref.f0[j + k] === ref.f0[j + k] && ref.f0[j + k] !== undefined) t = ref.f0[j + k]; } if (t === null) t = (range[0] + range[1]) / 2; } return u - 12 * Math.round((u - t) / 12); };
 const noteAtF = j => { const N = ref.notes; let a = 0, b = N.length - 1; while (a <= b) { const m = a + b >> 1; if (N[m].b <= j) a = m + 1; else if (N[m].a > j) b = m - 1; else return m; } return -1; };
@@ -499,8 +500,110 @@ function live(t) {
 }
 function tick() {
   if (run?.yt) yt.clock(); if (song && !$('sing').hidden && (run || dirty)) { const t = now(), dur = song.dur || 600; if (run?.mic && !run.ending && (!run.yt || yt.live)) live(t); drawRoll(t); drawMap(t); readout(t); drawLyric(); if (run && !dragging) $('seek').value = t / dur * 1000; if (!run) { dirty = false; $('seek').value = pos / dur * 1000; } $('seek').setAttribute('aria-valuetext', mmss(t * FPS)); }
+  if (!$('vib').hidden) vbTick();
   requestAnimationFrame(tick);
 }
+
+/* ---------- ビブラートの練習 ----------
+   1本ごとに v=歌い始め, w=ゆらし始め, b=終わり(秒)。声の線は、その音のバーを0としたセントで描く */
+const VB = set.vib = { r: 3, d: 50, how: 'auto', p: 57, a: 57, ...set.vib }; let vbView = null, vbT = 0, vbBusy = false, vbLog = load('-vib', []);
+const vbLong = () => ref.notes.filter(n => n.b - n.a >= 80).sort((a, b) => (b.b - b.a) - (a.b - a.a)).slice(0, 6).sort((a, b) => a.a - b.a);
+function vbKnobs() {
+  const L = vbLong(), o = $('vbHow').options[2]; o.disabled = !L.length; o.textContent = L.length ? 'いまの曲の長い音' : 'いまの曲（長い音なし）'; if (!L.length && VB.how === 'song') VB.how = 'auto';
+  $('vbRate').value = VB.r; $('vbDep').value = VB.d; $('vbHow').value = VB.how; $('vbKey').hidden = VB.how !== 'fix'; $('vbP').textContent = noteName(VB.p);
+  $('vbSub').textContent = VB.how === 'song' ? `${song.name}　長い音だけ` : VB.how === 'fix' ? `${noteName(VB.p)}の高さで` : 'まっすぐ伸ばしてから、ゆらします';
+  $('vbGo').textContent = vb?.sing ? '練習を止める' : '練習をはじめる'; $('vbEx').textContent = vb && !vb.sing ? 'お手本を止める' : 'お手本を聴く'; $('vbGo').disabled = !!vb && !vb.sing; $('vbEx').disabled = !!vb?.sing; $('vbZero').disabled = !!vb || !vbView; for (const i of ['vbRate', 'vbDep', 'vbHow', 'vbDn', 'vbUp']) $(i).disabled = !!vb; vbDirty = true;
+}
+function vbShow() { vbKnobs(); }
+function vbPlan(sing) {
+  const L = VB.how === 'song' ? vbLong().map(n => ({ p: n.p, len: D.clamp((n.b - n.a) / FPS, 3, 6), at: mmss(n.a) })) : Array.from({ length: 4 }, () => ({ p: VB.how === 'fix' ? VB.p : VB.a, len: 5.2 })), I = []; let t = 2.2;
+  for (const n of sing ? L : L.slice(0, 1)) { I.push({ p: n.p, at: n.at, v: t, w: t + Math.min(1.2, n.len * .3), b: t + n.len, set: VB.how !== 'auto' || !sing }); t += n.len + 1.9; } return I;
+}
+/* 案内の音(歌う前だけ鳴らす)と、お手本の声 */
+function vbSound(s) {
+  try { s.out?.disconnect(); } catch { } s.ctx = ctx; s.out = ctx.createGain(); s.out.gain.value = (set.vol / 100) ** 1.6 * .3; s.out.connect(ctx.destination);
+  const tone = (p, a, b, wave) => { if (s.t0 + a < ctx.currentTime) return; const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), e = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = D.m2hz(p); f.type = 'lowpass'; f.frequency.value = 1300; e.gain.setValueAtTime(0, s.t0 + a); e.gain.linearRampToValueAtTime(1, s.t0 + a + .05); e.gain.setValueAtTime(1, s.t0 + b - .1); e.gain.linearRampToValueAtTime(0, s.t0 + b); o.connect(f).connect(e).connect(s.out); o.start(s.t0 + a); o.stop(s.t0 + b);
+    if (wave) { const l = ctx.createOscillator(), d = ctx.createGain(); l.frequency.value = s.r; d.gain.setValueAtTime(0, s.t0 + wave); d.gain.linearRampToValueAtTime(s.d, s.t0 + wave + .3); l.connect(d).connect(o.detune); l.start(s.t0 + wave); l.stop(s.t0 + b); } };
+  for (const n of s.I) if (!s.sing) tone(n.p, n.v, n.b, n.w); else if (n.set) tone(n.p, n.v - 1.5, n.v - .4);
+}
+const vbGuide = (s, n, t) => t < n.w ? 0 : s.d * Math.min(1, (t - n.w) / .3) * Math.sin(2 * Math.PI * s.r * (t - n.w));
+async function vbStart(sing) {
+  if (vb) { vbStop(); return; } if (vbBusy || batch || starting) return; vbBusy = true; halt(); $('vbMsg').hidden = true; audio(); let e = null;
+  try {
+    if (sing) { try { e = await hear('mic', { ...PLAIN, channelCount: 1 }); } catch (x) { closeEar(); session('playback'); $('vbMsg').hidden = false; $('vbMsg').textContent = micErr(x); return; } } else session('playback');
+    if ($('vib').hidden || document.hidden) { if (ear === e) closeEar(); return; }
+    const I = vbPlan(sing), end = I[I.length - 1].b + .5, n = Math.ceil(end * FPS) + 50, s = vb = { sing, I, end, r: +VB.r, d: +VB.d, how: VB.how, t0: ctx.currentTime + .1, y: new Float32Array(n).fill(NaN), db: new Float32Array(n).fill(-120), good: new Uint8Array(n), lag: Math.round((set.hand?.file ?? 120) / 10), at: 0, now: null };
+    vbView = s; $('vbOut').innerHTML = ''; vbSound(s); if (!sing) for (const o of I) for (let j = Math.ceil(o.v * FPS); j < o.b * FPS; j++) { s.y[j] = o.p + vbGuide(s, o, j / FPS) / 100; s.db[j] = -18; if (j > o.w * FPS + 30) s.good[j] = 1; }
+    if (e) { e.on = m => vbHeard(s, m.d, m.t); e.ended = () => vbStop(); } navigator.wakeLock?.request('screen').then(w => { if (vb === s) s.wake = w; else w.release(); }).catch(() => { }); vbKnobs();
+  } finally { vbBusy = false; }
+}
+function vbHeard(s, d, t) {
+  if (vb !== s) return; if (!s.trk) s.trk = new D.Tracker(ctx.sampleRate, (i, p, db) => {
+    const j = i - Math.round(s.t0 * FPS) - s.lag; if (j < 0 || j >= s.y.length) return; const n = s.I.find(o => j >= (o.v - .1) * FPS && j < (o.b + .2) * FPS); if (!n) return; s.y[j] = p; s.db[j] = db; if (p === p) s.last = { p, at: performance.now() };
+    /* 高さを決めていないときは、まっすぐ伸ばした声の高さにバーを合わせる */
+    if (!n.set && p === p) { (n.got ||= []).push(p); if (n.got.length >= 25) { n.p = D.median(n.got); n.seen = true; if (j > (n.w - .1) * FPS || n.got.length > 110) { n.set = true; VB.a = Math.round(n.p); for (const o of s.I) if (o.v > n.v) o.p = n.p; } } }
+  });
+  s.trk.push(d, t);
+}
+const vbMark = (s, w) => ({ r: 100 - D.clamp((Math.abs(w.rate / s.r - 1) - .1) / .4, 0, 1) * 100, d: D.clamp((w.depth / s.d - .3) / .5, 0, 1) * 100 - D.clamp((w.depth / s.d - 1.6) / 1.4, 0, 1) * 100 });
+function vbLive(s, t) {
+  const n = s.I.find(o => t < o.b + .15) || s.I[s.I.length - 1], j = Math.round(t * FPS) - (s.sing ? s.lag + 4 : 0), a = Math.max(Math.round(n.w * FPS), j - 110), w = j > a + 45 ? D.swing(s.y, a, j) : null, ok = w?.rate && w.on > .55, H = $('vbHint'); let h = '', good = false;
+  if (t < n.v) h = `${n.at ? n.at + 'の音　' : ''}あと${Math.ceil(n.v - t)}秒`; else if (t < n.w) h = 'まっすぐ'; else if (j < n.w * FPS + 80) h = 'ゆらす'; else if (!ok) h = 'もっと、ゆらす';
+  else { const m = vbMark(s, w), q = w.rate / s.r, z = w.depth / s.d; if (m.r < 70) h = q < 1 ? 'もっと速く' : 'もっとゆっくり'; else if (m.d < 70) h = z < 1 ? 'もっと大きく' : 'もう少し小さく'; else if (w.reg < 60) h = '同じ幅でゆらす'; else { h = 'いい感じ'; good = true; } if (good) for (let k = Math.max(a, j - 25); k <= j; k++) s.good[k] = 1; }
+  if (!s.sing && t >= n.v) h = t < n.w ? 'まっすぐ' : 'ゆらす'; H.textContent = h; H.style.color = good ? col.gold : col.ink;
+  $('vbR').textContent = ok ? w.rate.toFixed(1) + '回' : '－'; $('vbD').textContent = ok ? '±' + Math.round(w.depth) : '－'; $('vbQ').textContent = ok ? Math.round(w.reg) + '%' : '－'; $('vbN').textContent = !s.sing && t >= n.v && t < n.b ? noteName(n.p) : s.last && performance.now() - s.last.at < 200 ? noteName(s.last.p) : '－';
+}
+function vbStop(quiet) {
+  const s = vb; if (!s) return; $('vbMsg').hidden = true; vb = null; try { s.out.gain.value = 0; s.out.disconnect(); } catch { } if (s.sing) closeEar(); s.wake?.release?.().catch(() => { }); $('vbHint').textContent = ''; for (const i of ['vbR', 'vbD', 'vbQ', 'vbN']) $(i).textContent = '－';
+  keep(); const t = Math.min(s.now || 0, s.end); vbT = t; if (s.sing) vbDone(s, t); vbKnobs(); if (quiet) $('vbMsg').hidden = true;
+}
+function vbDone(s, t) {
+  const R = s.I.filter(n => n.b <= t + .05).map(n => { const w = D.swing(s.y, Math.round((n.w + .15) * FPS), Math.round(n.b * FPS)), m = vbMark(s, w), sung = s.y.slice(Math.round(n.v * FPS), Math.round(n.b * FPS)).filter(x => x === x).length > 40; return { n, w, m, sung, pt: w.rate ? Math.round(Math.min(1, w.on / .75) * (.3 * m.r + .35 * m.d + .35 * w.reg)) : 0 }; }); if (!R.length) return;
+  if (!R.some(r => r.sung)) { $('vbMsg').hidden = false; $('vbMsg').textContent = '声が届きませんでした。「うたう」画面の「マイクを試す」で、マイクを確認してください。'; return; }
+  const V = R.filter(r => r.w.rate), avg = f => V.length ? D.mean(V.map(f)) : 0, pt = Math.round(D.mean(R.map(r => r.pt))), same = vbLog.filter(l => l.r === s.r && l.d === s.d), top = Math.max(0, ...same.map(l => l.pt));
+  const q = avg(r => r.w.rate) / s.r, z = avg(r => r.w.depth) / s.d, on = avg(r => r.w.on), A = [];
+  if (V.length < R.length / 2) A.push('まだ、ゆれがはっきり出ていません。「1秒に3回」と「深い」を選び、ゆっくり大きく上下させてください。');
+  else {
+    if (avg(r => r.m.r) < 75) A.push(q < 1 ? `お手本より遅めです。波の間隔を少し詰めてください。${s.r > 3 ? '難しければ、速さを1つ下げてください。' : ''}` : 'お手本より速めです。1つずつの波を、ゆったり動かしてください。');
+    if (avg(r => r.m.d) < 75) A.push(z < 1 ? 'ゆれが浅めです。バーから上下へ、もう少し大きく離してください。' : 'ゆれが大きすぎます。バーの近くで動かしてください。');
+    if (avg(r => r.w.reg) < 70) A.push('波の幅や間隔がばらついています。息を一定に出しながら、同じ幅を保ってください。'); if (on < .7) A.push('途中でゆれが止まっています。バーの終わりまで続けてください。');
+    if (!A.length) A.push(s.r < 5 ? `よくそろっています。次は「1秒に${s.r + 1}回」に上げてみてください。` : 'よくそろっています。「いまの曲の長い音」で、歌の中でも試してください。');
+  }
+  $('vbOut').innerHTML = `<h3>今回の練習</h3><p class="big">${pt}点</p><p>${same.length ? `同じ設定の前回は${same[0].pt}点、これまでの最高は${top}点` : 'この設定では初めての記録です'}</p>${A.map(a => `<p>${esc(a)}</p>`).join('')}<table><thead><tr><th>回</th><th>速さ</th><th>深さ</th><th>そろい</th><th>点</th></tr></thead><tbody>${R.map((r, i) => `<tr><td><button type="button" data-vb="${i}" aria-label="${i + 1}回目の波形を見る">${r.n.at || i + 1 + '回目'}</button></td>${r.w.rate ? `<td>${r.w.rate.toFixed(1)}回</td><td>±${Math.round(r.w.depth)}</td><td>${Math.round(r.w.reg)}%</td>` : '<td>－</td><td>－</td><td>－</td>'}<td>${r.pt}</td></tr>`).join('')}</tbody></table><p>回のボタンを押すと、その波形へ移ります。波形は指で左右に動かせます。</p>`;
+  vbLog.unshift({ at: Date.now(), r: s.r, d: s.d, pt, rate: +avg(r => r.w.rate).toFixed(2), depth: Math.round(avg(r => r.w.depth)), reg: Math.round(avg(r => r.w.reg)) }); vbLog = vbLog.slice(0, 200); save('-vib', vbLog);
+}
+function vbTick() {
+  const s = vb; if (s) {
+    if (s.ctx !== ctx) { s.t0 = ctx.currentTime - (s.now || 0); s.trk = null; vbSound(s); }   // 音の処理が作り直されたら、続きの時刻から合わせ直す
+    const t = s.now = ctx.currentTime - s.t0; if (t >= s.end) { vbStop(); return; } if (performance.now() - s.at > 90) { s.at = performance.now(); vbLive(s, t); } vbDraw(s, t);
+  } else if (vbDirty) { vbDirty = false; vbDraw(vbView, vbT); }
+}
+const vbPx = w => w / (w < 560 ? 3.6 : w < 900 ? 5.5 : 7);
+function vbDraw(s, t) {
+  const [x, w, h] = fit($('wave')), S = vbPx(w), nowX = w * .62, top = 44, bot = 42, mid = top + (h - top - bot) / 2, k = (h - top - bot) / 400, Y = c => mid - D.clamp(c, -205, 205) * k, X = q => nowX + (q - t) * S;
+  s ||= { I: vbPlan(true), y: [], db: [], good: [], r: +VB.r, d: +VB.d, idle: true }; if (s.idle) { s.I = s.I.map(n => ({ ...n, seen: true })); t = s.I[0].v + 1.4; }
+  x.font = '700 13px "Zen Kaku Gothic New",sans-serif'; x.textBaseline = 'middle'; x.lineJoin = x.lineCap = 'round';
+  for (const c of [-200, -100, 0, 100, 200]) { x.fillStyle = col.line; x.fillRect(0, Y(c), w, c ? 1 : 2); }
+  for (const n of s.I) {
+    const a = X(n.v), b = X(n.b), v = X(n.w); if (b < -20 || a > w + 20) continue;
+    x.fillStyle = col.pale; x.fillRect(v, Y(s.d), b - v, Y(-s.d) - Y(s.d)); x.fillStyle = col.bar; x.beginPath(); x.roundRect ? x.roundRect(a, mid - 9, b - a, 18, 5) : x.rect(a, mid - 9, b - a, 18); x.fill();
+    x.setLineDash([7, 7]); x.lineWidth = 2.5; x.strokeStyle = col.soft; x.beginPath(); x.moveTo(a, mid); for (let q = Math.max(a, -5); q <= Math.min(b, w + 5); q += 2) { const c = Y(vbGuide(s, n, t + (q - nowX) / S)); q <= Math.max(a, -5) ? x.moveTo(q, c) : x.lineTo(q, c); } x.stroke(); x.setLineDash([]);
+    x.fillStyle = col.soft; x.fillRect(v - .5, top, 1, h - top - bot); x.fillText('まっすぐ', a + 4, Y(-185)); x.fillText('ゆらす', v + 6, Y(-185)); if (n.set || n.seen) x.fillText(noteName(n.p), a + 4, Y(185));
+    /* 声の線 */
+    let pv = null, c0 = null; const j0 = Math.max(0, Math.floor((n.v - .1) * FPS), Math.floor((t - nowX / S) * FPS)), j1 = Math.min(s.y.length, (n.b + .2) * FPS, (t + (vb === s ? 0 : (w - nowX) / S)) * FPS); x.lineWidth = 4;
+    if (n.set || n.seen) for (let j = j0; j < j1; j++) { const u = s.y[j]; if (u !== u) { if (c0) x.stroke(); c0 = pv = null; continue; } const d = D.fold(u - n.p) * 100, lim = j < (n.w - .15) * FPS ? 40 : s.d + 50, c = s.good[j] ? col.gold : Math.abs(d) <= lim ? col.blue : col.off, X1 = X(j / FPS), Y1 = Y(d), jump = pv && Math.abs(pv[2] - d) > 500; if (c !== c0) { if (c0) x.stroke(); x.strokeStyle = c; x.beginPath(); pv && !jump ? x.moveTo(pv[0], pv[1]) : x.moveTo(X1, Y1); c0 = c; } else if (jump) x.moveTo(X1, Y1); x.lineTo(X1, Y1); pv = [X1, Y1, d]; } if (c0) x.stroke();
+  }
+  /* 声の大きさの波形 */
+  x.fillStyle = col.blue; const base = h - bot / 2; for (let q = 0; q < w; q += 4) { const j = Math.round((t + (q - nowX) / S) * FPS); if (j < 0 || j >= s.db.length || vb === s && q > nowX) continue; const v = D.clamp((s.db[j] + 55) / 45, 0, 1) * (bot / 2 - 4); if (v > .5) x.fillRect(q, base - v, 2.5, v * 2); }
+  x.fillStyle = col.line; x.fillRect(0, h - bot, w, 1);
+  if (!s.idle && vb === s) { x.fillStyle = col.red; x.fillRect(nowX - 1, top - 4, 3, h - top + 4); const j = Math.round(t * FPS) - s.lag; let n = null; if (s.sing && s.last && performance.now() - s.last.at < 180 && (n = s.I.find(o => j / FPS > o.v - .1 && j / FPS < o.b + .2)) && (n.set || n.seen)) { x.fillStyle = col.ink; x.beginPath(); x.arc(X(j / FPS), Y(D.fold(s.last.p - n.p) * 100), 6, 0, 7); x.fill(); } }
+  for (const [c, l] of [[100, '＋100'], [0, '0'], [-100, '－100']]) { const W = x.measureText(l).width + 8; x.textAlign = 'right'; x.fillStyle = col.bg; x.fillRect(w - W, Y(c) - 9, W, 18); x.fillStyle = col.soft; x.fillText(l, w - 4, Y(c) + 1); x.textAlign = 'left'; }
+}
+$('vbGo').onclick = () => vbStart(true); $('vbEx').onclick = () => vbStart(false); $('vbZero').onclick = () => { vbView = null; $('vbOut').innerHTML = ''; $('vbMsg').hidden = true; vbKnobs(); };
+for (const [i, k] of [['vbRate', 'r'], ['vbDep', 'd'], ['vbHow', 'how']]) $(i).onchange = e => { VB[k] = k === 'how' ? e.target.value : +e.target.value; vbView = null; $('vbOut').innerHTML = ''; keep(); vbKnobs(); };
+for (const [i, d] of [['vbUp', 1], ['vbDn', -1]]) $(i).onclick = () => { VB.p = D.clamp(VB.p + d, 40, 84); vbView = null; $('vbOut').innerHTML = ''; keep(); vbKnobs(); };
+$('vbOut').onclick = e => { const b = e.target.closest('[data-vb]'); if (!b || vb || !vbView) return; const n = vbView.I[+b.dataset.vb]; vbT = n.w + 1.2; vbDirty = true; $('wave').scrollIntoView({ block: 'nearest' }); };
+let vbDrag = null; $('wave').onpointerdown = e => { if (vb || !vbView) return; vbDrag = { x: e.clientX, t: vbT }; $('wave').setPointerCapture(e.pointerId); }; $('wave').onpointermove = e => { if (!vbDrag || vb || !vbView) return; vbT = D.clamp(vbDrag.t - (e.clientX - vbDrag.x) / vbPx($('wave').clientWidth), 0, vbView.end); vbDirty = true; }; $('wave').onpointerup = $('wave').onpointercancel = () => vbDrag = null;
 
 /* ---------- 歌詞 ---------- */
 let lyI = -2;
@@ -566,7 +669,7 @@ function drawLog() {
 $('logIn').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '本当に'; return; } const id = b.dataset.rm; plays = plays.filter(p => p.id !== id); save('-log', plays); save('-gone', [...load('-gone', []), id].slice(-500)); remote?.doc(id).delete().catch(() => { }); drawLog(); };
 
 /* ---------- 操作 ---------- */
-function show(v) { for (const s of document.querySelectorAll('main')) s.hidden = s.id !== v; for (const b of document.querySelectorAll('nav button')) b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (v === 'songs') { drawList(); drawBulk(); } if (v === 'log') drawLog(); if (v === 'result') requestAnimationFrame(drawOver); dirty = true; scrollTo(0, 0); }
+function show(v) { for (const s of document.querySelectorAll('main')) s.hidden = s.id !== v; for (const b of document.querySelectorAll('nav button')) b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (v !== 'vib') vbStop(true); else vbShow(); if (v === 'songs') { drawList(); drawBulk(); } if (v === 'log') drawLog(); if (v === 'result') requestAnimationFrame(drawOver); dirty = true; scrollTo(0, 0); }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => { if (batch && b.dataset.view !== 'sing') abortBatch('まとめて作るのを止めました。'); if (run && b.dataset.view !== 'sing') run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); show(b.dataset.view); };
 function knobs() {
   $('gvo').value = set.gvo; $('gvoO').textContent = set.gvo + '%'; $('vol').value = set.vol; $('volO').textContent = set.vol + '%'; $('tol').value = set.tol; $('spk').checked = set.spk; $('lag').value = set.lag; $('lagO').textContent = sec(set.lag);
@@ -592,8 +695,8 @@ async function redo(stemFile) {
 }
 $('redo').onclick = () => redo(); $('stem').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) redo(f); };
 addEventListener('keydown', e => { if (e.code !== 'Space' || $('sing').hidden || batch || !ready() || /INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(e.target.tagName)) return; e.preventDefault(); run ? stop() : start('play'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && batch) { abortBatch('画面が閉じたので止めました。続きから再開できます。'); return; } if (document.hidden && (run?.mic || run?.mode === 'cap')) run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); });
-const ro = new ResizeObserver(() => { dirty = true; if (!$('result').hidden) drawOver(); }); ro.observe(document.body);
+document.addEventListener('visibilitychange', () => { if (document.hidden) vbStop(); if (document.hidden && batch) { abortBatch('画面が閉じたので止めました。続きから再開できます。'); return; } if (document.hidden && (run?.mic || run?.mode === 'cap')) run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); });
+const ro = new ResizeObserver(() => { dirty = vbDirty = true; if (!$('result').hidden) drawOver(); }); ro.observe(document.body);
 const mo = new MutationObserver(colors); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', colors); document.fonts?.ready.then(() => dirty = true);
 
 colors(); use(demoSong()); knobs(); tick();

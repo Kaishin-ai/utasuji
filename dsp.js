@@ -284,6 +284,24 @@
     }
     return out;
   }
+  /* ビブラート練習用: y の from〜to の揺れを測る(1秒に2〜9回)。
+     rate=1秒の回数, depth=±セント, reg=そろい具合(0〜100), on=揺れていた割合, mid=揺れの中心。揺れていなければ rate は 0 */
+  function swing(y, from, to) {
+    const no = { rate: 0, depth: 0, reg: 0, on: 0, mid: NaN, a: from, b: from }, v = [];
+    for (let i = Math.max(1, from); i < to; i++) if (y[i] === y[i]) v.push(y[i]); if (v.length < 25) return no; const m = median(v), x = new Float32Array(to - from).fill(NaN);
+    let l = -1; for (let i = from; i < to; i++) { if (y[i] !== y[i] || y[i] === undefined) continue; const k = i - from; x[k] = m + fold(y[i] - m); if (l >= 0 && k - l > 1 && k - l < 9) for (let q = l + 1; q < k; q++) x[q] = x[l] + (x[k] - x[l]) * (q - l) / (k - l); l = k; }
+    const s = x.map((c, i) => { const p = x[i - 1], q = x[i + 1]; return c !== c ? NaN : (c * 2 + (p === p && p !== undefined ? p : c) + (q === q && q !== undefined ? q : c)) / 4; });
+    /* 山と谷を交互に拾う。0.12半音より小さい動きは声の細かな震えとみなす */
+    const runs = []; let ex = [], hi = null, lo = null, dir = 0; const H = .12, end = () => { if (ex.length > 1) runs.push(ex); ex = []; hi = lo = null; dir = 0; };
+    s.forEach((c, i) => { if (c !== c || (hi && Math.abs(c - s[i - 1]) > 2)) { end(); if (c !== c) return; } if (!hi) { hi = lo = { i, v: c }; return; } if (c > hi.v) hi = { i, v: c }; if (c < lo.v) lo = { i, v: c };
+      if (dir >= 0 && c < hi.v - H) { if (dir) ex.push(hi); dir = -1; lo = { i, v: c }; } else if (dir <= 0 && c > lo.v + H) { if (dir) ex.push(lo); dir = 1; hi = { i, v: c }; } }); end();
+    const ts = [], ds = [], ms = []; let a = -1, b = 0, len = 0;
+    for (const e of runs) for (let k = 1; k < e.length; k++) { const t = e[k].i - e[k - 1].i, d = Math.abs(e[k].v - e[k - 1].v); if (t < 5 || t > 26 || d > 5) continue; ts.push(t); ds.push(d); ms.push((e[k].v + e[k - 1].v) / 2); len += t; if (a < 0) a = e[k - 1].i; b = e[k].i; }
+    if (ts.length < 3) return no; const T = mean(ts), P = mean(ds), rt = std(ts) / T, rd = std(ds) / P, rate = FPS / 2 / T;
+    /* 声の高さは約0.06秒の平均で読むので、速い揺れほど浅く出る。その分を戻す */
+    const w = Math.PI * rate * .058, back = w / Math.sin(w);
+    return { rate, depth: P * 50 * back, reg: clamp(108 - rt * 130 - rd * 70, 0, 100), on: clamp(len / (to - from), 0, 1), mid: median(ms), a: from + a, b: from + b };
+  }
   const hit = (list, a, b) => list.some(v => v.a < b && v.b > a);
 
   function techniques(y, segs, ref) {
@@ -465,5 +483,5 @@
     return { L, R, ref: { f0, notes, phrases: phrasesOf(notes), tune: 0, mono: false } };
   }
 
-  G.DSP = { FPS, hz2m, m2hz, fold, clamp, mean, median, quant, extract, segment, phrasesOf, Tracker, clean, findLag, measureLag, findOffset, techniques, judge, score, total, WEIGHT, pitchShift, demo };
+  G.DSP = { FPS, hz2m, m2hz, fold, clamp, mean, median, quant, extract, segment, phrasesOf, Tracker, clean, findLag, measureLag, findOffset, techniques, swing, judge, score, total, WEIGHT, pitchShift, demo };
 })(typeof self !== 'undefined' ? self : globalThis);
