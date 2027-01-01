@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header>
@@ -80,6 +80,13 @@
       <ol><li>iPhoneの「設定」→「アプリ」→「Safari」で「サイト越えトラッキングを防ぐ」をオフにします。</li><li>Safariで新しいタブを開き、上か下のアドレス欄に <b>m.youtube.com</b> と入力して開きます。リンクをタップするとYouTubeアプリに切り替わるので、必ず入力するか貼り付けてください。<br><button id="copyYt" type="button">アドレスをコピー</button></li><li>右上の人の形（または「マイページ」）からログインします。「アプリで開く」と出ても押しません。</li><li>YouTubeの右上に自分のアイコンが出たら、このページに戻って読み込み直します。</li></ol>
       <p>ログインの途中でもアプリに切り替わる場合は、「設定」→「一般」→「iPhoneストレージ」→「YouTube」で「アプリを取り除く」を選び、ログインしてから入れ直します。</p>
       <p>この設定はSafari全体に効くので、ほかのサイトの追跡も防がれなくなります。歌い終わったらオンに戻せます。ホーム画面に追加したアイコンや、プライベートブラウズでは、ログインが共有されません。</p>
+    </details>
+    <details id="epBox">
+      <summary>イヤホンで歌う</summary>
+      <p>イヤホンをつないでから押してください。音を鳴らしながらマイクを1つずつ試し、使える組み合わせを覚えます。</p>
+      <button id="epGo" type="button">イヤホンの準備をする</button>
+      <p id="epOut" role="status"></p><div id="epAct"></div>
+      <label for="micSel"><span>歌うときのマイク</span><select id="micSel"><option value="">おまかせ</option><option value="phone">本体のマイク</option><option value="ear">イヤホンのマイク</option></select></label>
     </details>
     <details>
       <summary>マイクと遅れの設定</summary>
@@ -187,7 +194,7 @@
 
 <main id="log" hidden><div class="in"><h2>きろく</h2><div id="logIn"></div></div></main>
 
-<script src="dsp.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="dsp.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

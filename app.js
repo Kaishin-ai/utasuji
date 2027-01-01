@@ -39,7 +39,7 @@ function work(op, a, onp) {
   if (wk === false) return local();
   return new Promise((ok, ng) => {
     try {
-      if (!wk) { wk = new Worker('worker.js?v=10'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
+      if (!wk) { wk = new Worker('worker.js?v=11'); wk.onmessage = e => { const j = jobs.get(e.data.id); if (!j) return; if ('p' in e.data) return j.onp?.(e.data.p); jobs.delete(e.data.id); e.data.err ? j.ng(new Error(e.data.err)) : j.ok(e.data.r); }; wk.onerror = () => { wk = false; for (const j of jobs.values()) j.local().then(j.ok, j.ng); jobs.clear(); }; }
       const id = ++wid; jobs.set(id, { ok, ng, onp, local }); wk.postMessage({ id, op, a });
     } catch { wk = false; local().then(ok, ng); }
   });
@@ -128,7 +128,7 @@ const session = t => { try { if (navigator.audioSession) navigator.audioSession.
    iPhoneのSafariは、許可のあとで間をあけてつなぐと無音になったり、動画の再生で音の処理が止まったりする。
    部品を先に読み込んで許可の直後につなぎ、無音が続いたら つなぎ直し → 作り直し の順で自動復帰する。 */
 const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=10'); c.tapOK = true; } } catch { } };
+const tapReady = async c => { try { if (!c.tapOK) { await c.audioWorklet.addModule('tap.js?v=11'); c.tapOK = true; } } catch { } };
 function plug(e) {
   unplug(e); const two = e.kind === 'tab' || e.two; e.src = ctx.createMediaStreamSource(e.st); e.mute = ctx.createGain(); e.mute.gain.value = 0;
   const got = m => { let k = 0; for (let i = 0; i < m.d.length; i += 4) k = Math.max(k, Math.abs(m.d[i])); e.fr = performance.now(); if (k > 1e-6) e.at = e.fr; e.pk = Math.max(k, e.pk * .8); e.max = Math.max(e.max, k); e.on?.(m); };
@@ -137,11 +137,21 @@ function plug(e) {
   e.src.connect(e.node); e.node.connect(e.mute); e.mute.connect(ctx.destination);
 }
 function unplug(e) { try { e.src?.disconnect(); e.node?.disconnect(); e.mute?.disconnect(); if (e.node?.port) e.node.port.onmessage = null; } catch { } }
-async function hear(kind, want, two) {
+/* 使うマイク: phone=本体, ear=イヤホン, null=Safari任せ。名前は許可のあとでないと読めないので、必要なら選び直す */
+const BUILTIN = /iphone|ipad|built-?in|内蔵/i, isPhone = l => BUILTIN.test(l || '');
+const mics = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.label && !/^(default|communications)$/.test(d.deviceId)); } catch { return []; } };
+const micOf = (L, use) => use === 'phone' ? L.find(d => isPhone(d.label)) : use === 'ear' ? L.find(d => d.label === set.earName) || L.find(d => !isPhone(d.label)) : null;
+async function grab(want, use) {
+  const get = a => navigator.mediaDevices.getUserMedia({ audio: a }), by = d => get({ ...want, deviceId: { exact: d.deviceId } }); if (!use) return get(want);
+  const d = micOf(await mics(), use); if (d) try { return await by(d); } catch (e) { if (e.name === 'NotAllowedError') throw e; }
+  const st = await get(want), q = d ? null : micOf(await mics(), use); if (!q || q.deviceId === st.getAudioTracks()[0]?.getSettings?.().deviceId) return st;
+  try { const s2 = await by(q); st.getTracks().forEach(t => t.stop()); return s2; } catch { return st.getAudioTracks()[0]?.readyState === 'live' ? st : get(want); }
+}
+async function hear(kind, want, two, use = null) {
   closeEar(); audio(); await tapReady(ctx); let st;
-  if (kind === 'mic') { if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' }); session('play-and-record'); st = await navigator.mediaDevices.getUserMedia({ audio: want }); }
+  if (kind === 'mic') { if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' }); session('play-and-record'); st = await grab(want, use); }
   else st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { ...want, suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' });
-  const e = { kind, want, two, st, on: null, at: performance.now(), fr: performance.now(), pk: 0, max: 0, fix: 0 }; if (!st.getAudioTracks().length) return e;
+  const e = { kind, want, two, use, st, on: null, at: performance.now(), fr: performance.now(), pk: 0, max: 0, fix: 0 }; if (!st.getAudioTracks().length) return e;
   ear = e; ctx.resume(); plug(e); ends(e); e.timer = setInterval(() => watch(e), 300); watch(e); return e;
 }
 const ends = e => e.st.getTracks().forEach(t => t.onended = () => { if (ear === e && e.st.getTracks().includes(t)) e.ended?.(); });
@@ -155,23 +165,56 @@ function watch(e) {
   $('lvlT').textContent = (e.kind === 'mic' ? 'マイクの入力' : 'タブの音') + '：' + (dead ? '音が来ていません' : db < -46 ? 'とても小さい' : '届いています');
   /* 動画は進んでいるのに、マイクに音が届いていない */
   if (cap && run?.mode === 'cap' && yt.live && e.kind === 'mic' && !dead) { const c = cap; c.since ||= t; c.top = Math.max(c.top ?? -99, db); if (c.top < -46 && t - c.since > 6000 && !c.told) { c.told = true; say(yt.p.isMuted?.() ? '動画がミュートになっています。動画をタップして、ミュートを解除してください。' : '動画の音がマイクに届いていません。動画の音が聞こえないときは、動画をタップしてミュートを解除し、本体の音量を上げてください。聞こえるときは、イヤホンやBluetoothスピーカーの接続を切ってください。'); } else if (c.told && db > -46) { c.told = false; c.top = db; say(capMsg()); } }
-  if (e.kind !== 'mic') return; if (!dead) { if (e.fix > 2) say(''); e.fix = 0; return; }
+  if (e.kind !== 'mic' || e.calm) return; if (!dead) { if (e.fix > 2) say(''); e.fix = 0; return; }
   if (gap > 1500 && e.fix < 1) { e.fix = 1; try { plug(e); } catch { } }
   else if (gap > 3500 && e.fix < 2) { e.fix = 2; remake(e).catch(() => { }); }
-  else if (gap > 8000 && e.fix < 3) { e.fix = 3; say(e.st.getAudioTracks()[0]?.muted ? 'iPhoneがマイクを止めています。通話や録音のアプリ、YouTubeを開いているほかのタブを閉じて、もう一度押してください。' : 'マイクから音が来ていません。Bluetoothのイヤホンを外し、ページを読み込み直して、もう一度押してください。'); }
+  else if (gap > 8000 && e.fix < 3) { e.fix = 3; say(e.st.getAudioTracks()[0]?.muted ? 'iPhoneがマイクを止めています。通話や録音のアプリ、YouTubeを開いているほかのタブを閉じて、もう一度押してください。' : cap ? 'マイクから音が来ていません。Bluetoothのイヤホンを外し、ページを読み込み直して、もう一度押してください。' : 'マイクから音が来ていません。イヤホンを使っているときは、「うたう」画面の下の「イヤホンで歌う」で、使えるマイクを探してください。使っていないときは、ページを読み込み直してください。'); }
 }
 /* マイクを取り直す。動画の曲なら音の処理ごと作り直す(ファイルの曲は再生に使っているので残す) */
 async function remake(e) {
-  const st = await navigator.mediaDevices.getUserMedia({ audio: e.want }); if (ear !== e) { st.getTracks().forEach(t => t.stop()); return; }
+  /* イヤホンのマイクが無音のままなら、本体のマイクに切り替える(音はイヤホンに出したまま) */
+  const name = e.st.getAudioTracks()[0]?.label, swap = !cap && name && !isPhone(name) && !!micOf(await mics(), 'phone'); if (swap) e.use = 'phone';
+  const st = await grab(e.want, e.use); if (swap && ear === e && isPhone(st.getAudioTracks()[0]?.label)) say('イヤホンのマイクから音が来ないため、本体のマイクに切り替えました。そのまま歌えます。'); if (ear !== e) { st.getTracks().forEach(t => t.stop()); return; }
   e.st.getTracks().forEach(t => { t.onended = null; t.stop(); }); e.st = st; ends(e);
   if (!run || run.yt) { const old = ctx, hz = old.sampleRate; unplug(e); ctx = null; g = null; audio(); await tapReady(ctx); old.close().catch(() => { }); yt.d = null; trk = null; if (ctx.sampleRate !== hz) { if (cap) { cap.rows = []; cap.done = 0; cap.hz = ctx.sampleRate; } if (rec && run?.mode === 'score') rec = []; } if (rec && !rec.length) rec.rate = ctx.sampleRate; if (ear !== e) return; }
   plug(e);
 }
-async function openMic() { const e = await hear('mic', { ...PLAIN, echoCancellation: !!set.spk, channelCount: 1 }); e.on = m => heard(m.d, m.t); e.ended = () => { if (run?.mic) stop(); }; }
+async function openMic() { const e = await hear('mic', { ...PLAIN, echoCancellation: !!set.spk, channelCount: 1 }, false, set.mic); e.on = m => heard(m.d, m.t); e.ended = () => { if (run?.mic) stop(); }; }
 async function tryMic() {
-  if (run || batch) return; const b = $('micTry'); if (b.disabled) return; b.disabled = true; $('micOut').textContent = '6秒間、声を出してください。';
-  try { const e = await hear('mic', PLAIN); await new Promise(r => setTimeout(r, 6000)); const db = 20 * Math.log10(e.max + 1e-9); if (ear === e) { closeEar(); $('micOut').textContent = db < -100 ? '音が来ていません。ほかのアプリやタブを閉じ、Bluetoothのイヤホンを外して試してください。' : db < -40 ? `届いていますが、とても小さいです（最大 ${db.toFixed(0)}dB）。マイクに近づいてください。` : `マイクは使えています（最大 ${db.toFixed(0)}dB）。`; } else $('micOut').textContent = ''; }
+  if (run || batch) return; epEnd(); const b = $('micTry'); if (b.disabled) return; b.disabled = true; $('micOut').textContent = '6秒間、声を出してください。';
+  try { const e = await hear('mic', PLAIN, false, set.mic); await new Promise(r => setTimeout(r, 6000)); const db = 20 * Math.log10(e.max + 1e-9); if (ear === e) { closeEar(); $('micOut').textContent = db < -100 ? '音が来ていません。ほかのアプリやタブを閉じ、Bluetoothのイヤホンを外して試してください。' : db < -40 ? `届いていますが、とても小さいです（最大 ${db.toFixed(0)}dB）。マイクに近づいてください。` : `マイクは使えています（最大 ${db.toFixed(0)}dB）。`; } else $('micOut').textContent = ''; }
   catch (e) { closeEar(); session('playback'); $('micOut').textContent = micErr(e); } b.disabled = false;
+}
+
+/* ---------- イヤホンで歌う準備 ----------
+   マイクを1つずつ開いて音を鳴らし、「イヤホンから聞こえて、声も入る」組み合わせを探して覚える */
+let ep = null;
+const epBtn = (...b) => { $('epAct').innerHTML = b.map(([k, t]) => `<button type="button" data-ep="${k}">${t}</button>`).join(''); }, epSay = t => { $('epOut').textContent = t; };
+const micName = l => !l ? 'いまのマイク' : isPhone(l) ? '本体のマイク' : `「${l}」のマイク`;
+function micShow() { $('micSel').value = set.mic || ''; }
+/* 動画は<audio>と同じ経路、曲ファイルはWeb Audioで鳴るので、いまの曲に合わせて鳴らし分ける */
+const chime = (() => { let url; return async () => {
+  const sr = 22050, n = sr * 2.4 | 0, x = new Float32Array(n); [0, 4, 7, 12].forEach((k, i) => { for (let j = 0; j < sr * .9 && i * sr * .45 + j < n; j++) x[(i * sr * .45 | 0) + j] += .28 * Math.min(1, j / 200) * Math.exp(-j / sr * 4) * Math.sin(2 * Math.PI * D.m2hz(69 + k) * j / sr); });
+  if (song?.yt) { if (!url) { const v = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true); x.forEach((c, i) => v.setInt16(44 + i * 2, D.clamp(c, -1, 1) * 32767, true)); url = URL.createObjectURL(new Blob([v], { type: 'audio/wav' })); } try { await new Audio(url).play(); return; } catch { } }
+  const b = new AudioBuffer({ numberOfChannels: 1, length: n, sampleRate: sr }), q = ctx.createBufferSource(); b.copyToChannel(x, 0); q.buffer = b; q.connect(ctx.destination); q.start(); }; })();
+function epEnd(t) { if (!ep) return; ep = null; closeEar(); epBtn(); epSay(t || ''); $('epGo').disabled = false; micShow(); }
+async function epGo() {
+  if (run || vb || batch || starting || ep) return; const me = ep = { i: -1, L: [] }; $('epGo').disabled = true; epSay('マイクを開いています。'); epBtn(['quit', 'やめる']);
+  try {
+    const e = await hear('mic', PLAIN); if (ep !== me) { if (ear === e) closeEar(); return; } e.calm = true; const L = await mics(), now = e.st.getAudioTracks()[0]?.label || '';
+    me.L = [...L.filter(d => isPhone(d.label)).slice(0, 1).map(d => ({ use: 'phone', name: d.label })), ...L.filter(d => !isPhone(d.label)).map(d => ({ use: 'ear', name: d.label }))]; if (!me.L.length) me.L = [{ use: null, name: now }]; await epNext(me);
+  } catch (x) { if (ep === me) epEnd(micErr(x)); }
+}
+async function epNext(me) {
+  const c = me.L[++me.i]; if (!c) { epEnd('使える組み合わせが見つかりませんでした。イヤホンを一度外してつなぎ直し、ほかのアプリを閉じてから、もう一度試してください。有線のイヤホンがあれば、そちらが確実です。'); return; }
+  epBtn(['quit', 'やめる']); epSay(`${micName(c.name)}を試しています（${me.i + 1}／${me.L.length}）。`);
+  try { if (c.use === 'ear') set.earName = c.name; const e = await hear('mic', PLAIN, false, c.use); if (ep !== me) { if (ear === e) closeEar(); return; } e.calm = true; await new Promise(r => setTimeout(r, 900)); if (ep !== me) return; await chime(); } catch (x) { if (ep !== me) return; if (x.name === 'NotAllowedError') { epEnd(micErr(x)); return; } return epNext(me); }
+  if (ep !== me) return; epSay(`${micName(c.name)}を使いながら、音を鳴らしました（${me.i + 1}／${me.L.length}）。どこから聞こえましたか？`); epBtn(['yes', 'イヤホンから'], ['no', '本体のスピーカーから'], ['no', '聞こえない・途切れた'], ['again', 'もう一度鳴らす'], ['quit', 'やめる']);
+}
+async function epVoice(me) {
+  const c = me.L[me.i], e = ear; if (!e) return epEnd('マイクが止まりました。もう一度試してください。'); epBtn(['quit', 'やめる']); epSay('次に、3秒ほど「アー」と声を出してください。'); await new Promise(r => setTimeout(r, 700)); e.max = 0; await new Promise(r => setTimeout(r, 3300)); if (ep !== me) return;
+  const db = 20 * Math.log10(e.max + 1e-9); if (db < -42) { epSay('声が入りませんでした。'); epBtn(['voice', 'もう一度声を出す'], ['no', '別のマイクを試す'], ['quit', 'やめる']); return; }
+  set.mic = c.use; set.spk = false; keep(); knobs(); epEnd(`準備ができました。歌うときは${micName(c.name)}を使います。「うたって採点」を押してください。Bluetoothのイヤホンは音が遅れて聞こえるので、最初に「マイクと遅れの設定」で「声の線の位置」を合わせ直してください。`);
 }
 
 /* 声の記録: raw=届いた時刻のまま, line=遅れを引いた線 */
@@ -206,7 +249,7 @@ function heard(d, t) {
 let loop = null, starting = false;
 const now = () => !run ? pos : run.yt ? Math.min(yt.time(), (song.dur || 600) + .6) : Math.min(songT(ctx.currentTime), song.dur + .6);
 async function start(mode) {
-  if (starting) return; if (run) { stop(); return; } if (mode === 'score' && !ref.notes.length) { maker(true); $('maker').scrollIntoView({ block: 'center' }); say('音程バーがまだないので採点できません。先に作ってください。'); return; } starting = true; say(''); audio();
+  if (starting) return; epEnd(); if (run) { stop(); return; } if (mode === 'score' && !ref.notes.length) { maker(true); $('maker').scrollIntoView({ block: 'center' }); say('音程バーがまだないので採点できません。先に作ってください。'); return; } starting = true; say(''); audio();
   try {
     if (mode !== 'play') { try { await openMic(); } catch (e) {
       closeEar(); session('playback'); say(micErr(e)); return; } } else session('playback');
@@ -327,7 +370,7 @@ async function refFile(file) {
 let cap = null; const capMsg = () => batch ? `まとめて作成中（${batch.i + 1}／${batch.q.length}曲目）。画面を開いたまま、静かにして置いておいてください。` : cap?.kind === 'mic' ? `動画の音を聴き取っています。イヤホンを外して音量を上げ、静かにしてお待ちください。バーは少し遅れて出てきます。` : '動画の音を解析しています。このタブは開いたままにします。バーは少し遅れて出てきます。';
 const pcm = x => { const q = new Int16Array(x.length); for (let i = 0; i < q.length; i++) q[i] = D.clamp(x[i], -1, 1) * 32767; return q; };
 async function listen(kind) {
-  say(''); let e; try { e = await hear(kind, PLAIN, true); } catch (x) { closeEar(); session('playback'); say(kind === 'mic' ? micErr(x) : 'タブの共有が許可されませんでした。'); return null; }
+  epEnd(); say(''); let e; try { e = await hear(kind, PLAIN, true); } catch (x) { closeEar(); session('playback'); say(kind === 'mic' ? micErr(x) : 'タブの共有が許可されませんでした。'); return null; }
   if (!e.st.getAudioTracks().length) { e.st.getTracks().forEach(t => t.stop()); session('playback'); say('音が共有されていません。もう一度押して、共有の画面で「タブの音声も共有する」をオンにしてください。'); return null; }
   return e;
 }
@@ -445,7 +488,8 @@ $('imp').onchange = async e => { const f = e.target.files[0]; e.target.value = '
   const s = { id: 'y' + o.yt, yt: o.yt, name: String(o.name).slice(0, 200), ref: { f0, mono: false, ...D.segment(f0) }, voice: ['male', 'female'].includes(o.voice) ? o.voice : 'auto', ly: lyParse(lyText((Array.isArray(o.ly) ? o.ly : []).map(l => ({ t: Number.isFinite(l?.t) ? l.t : null, s: String(l?.s ?? '') })))), k: 0, off: num(o.off, 0), synced: !!o.synced, dur: num(o.dur, 0), added: Date.now() };
   mem.delete(s.id); await putSong(s); busy(''); show('sing'); await use(s); } catch { busy('うたすじの音程バーのデータではないようです。', 0); } };
 $('ytForm').onsubmit = e => { e.preventDefault(); addYt($('ytUrl').value); }; $('ytRef').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) refFile(f); }; $('copyYt').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('https://m.youtube.com/'); b.textContent = 'コピーしました'; } catch { b.textContent = 'コピーできません。入力してください'; } setTimeout(() => b.textContent = 'アドレスをコピー', 2500); };
-$('micTry').onclick = tryMic; $('lagGo').onclick = () => { if (run || batch) { $('lagOut').textContent = '歌い終わってから押してください。'; return; } const n = raw.p.reduce((a, x) => a + (x === x), 0), r = n < 300 ? null : measure(); $('lagOut').textContent = r ? `声のズレは ${sec(r.total)} でした。${r.moved ? `音程バーを ${sec(Math.round(r.moved * 1000))} 動かし、マイクの遅れを ${sec(r.ms)} にしました。` : 'この値に合わせました。'}` : n < 300 ? '測れる歌がまだありません。「うたって採点」か「マイクで練習」で30秒ほど歌ってから押してください。' : 'はっきり測れませんでした。音程の動きが大きいサビを、30秒ほど歌ってから押してください。'; }; $('mkMic').onclick = () => capture('mic'); $('mkTab').onclick = () => capture('tab'); $('mkClose').onclick = () => maker(false); $('mkAgain').onclick = () => { show('sing'); maker(true); $('maker').scrollIntoView({ block: 'center' }); };
+$('micTry').onclick = tryMic; $('epGo').onclick = epGo; $('epAct').onclick = e => { const k = e.target.closest('[data-ep]')?.dataset.ep, me = ep; if (!k || !me) return; if (k === 'quit') epEnd('やめました。'); else if (k === 'again') chime(); else if (k === 'no') epNext(me); else epVoice(me); };
+$('micSel').onchange = e => { set.mic = e.target.value || null; keep(); }; micShow(); $('lagGo').onclick = () => { if (run || batch) { $('lagOut').textContent = '歌い終わってから押してください。'; return; } const n = raw.p.reduce((a, x) => a + (x === x), 0), r = n < 300 ? null : measure(); $('lagOut').textContent = r ? `声のズレは ${sec(r.total)} でした。${r.moved ? `音程バーを ${sec(Math.round(r.moved * 1000))} 動かし、マイクの遅れを ${sec(r.ms)} にしました。` : 'この値に合わせました。'}` : n < 300 ? '測れる歌がまだありません。「うたって採点」か「マイクで練習」で30秒ほど歌ってから押してください。' : 'はっきり測れませんでした。音程の動きが大きいサビを、30秒ほど歌ってから押してください。'; }; $('mkMic').onclick = () => capture('mic'); $('mkTab').onclick = () => capture('tab'); $('mkClose').onclick = () => maker(false); $('mkAgain').onclick = () => { show('sing'); maker(true); $('maker').scrollIntoView({ block: 'center' }); };
 $('mkRate').value = $('blRate').value = set.rate || '1'; $('mkRate').onchange = e => { set.rate = $('blRate').value = e.target.value; keep(); mkTime(); }; $('amt').onchange = e => setAmt(+e.target.value);
 for (const b of document.querySelectorAll('[data-off]')) b.onclick = () => nudge(+b.dataset.off);
 $('ytForm').hidden = $('impL').hidden = $('bulk').hidden = !yt.can; $('ytNo').hidden = yt.can; $('blTab').hidden = $('mkTab').hidden = !(navigator.mediaDevices?.getDisplayMedia && /Chrome|Edg/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent));
@@ -530,7 +574,7 @@ const vbGuide = (s, n, t) => t < n.w ? 0 : s.d * Math.min(1, (t - n.w) / .3) * M
 async function vbStart(sing) {
   if (vb) { vbStop(); return; } if (vbBusy || batch || starting) return; vbBusy = true; halt(); $('vbMsg').hidden = true; audio(); let e = null;
   try {
-    if (sing) { try { e = await hear('mic', { ...PLAIN, channelCount: 1 }); } catch (x) { closeEar(); session('playback'); $('vbMsg').hidden = false; $('vbMsg').textContent = micErr(x); return; } } else session('playback');
+    if (sing) { try { e = await hear('mic', { ...PLAIN, channelCount: 1 }, false, set.mic); } catch (x) { closeEar(); session('playback'); $('vbMsg').hidden = false; $('vbMsg').textContent = micErr(x); return; } } else session('playback');
     if ($('vib').hidden || document.hidden) { if (ear === e) closeEar(); return; }
     const I = vbPlan(sing), end = I[I.length - 1].b + .5, n = Math.ceil(end * FPS) + 50, s = vb = { sing, I, end, r: +VB.r, d: +VB.d, how: VB.how, t0: ctx.currentTime + .1, y: new Float32Array(n).fill(NaN), db: new Float32Array(n).fill(-120), good: new Uint8Array(n), lag: Math.round((set.hand?.file ?? 120) / 10), at: 0, now: null };
     vbView = s; $('vbOut').innerHTML = ''; vbSound(s); if (!sing) for (const o of I) for (let j = Math.ceil(o.v * FPS); j < o.b * FPS; j++) { s.y[j] = o.p + vbGuide(s, o, j / FPS) / 100; s.db[j] = -18; if (j > o.w * FPS + 30) s.good[j] = 1; }
@@ -669,7 +713,7 @@ function drawLog() {
 $('logIn').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '本当に'; return; } const id = b.dataset.rm; plays = plays.filter(p => p.id !== id); save('-log', plays); save('-gone', [...load('-gone', []), id].slice(-500)); remote?.doc(id).delete().catch(() => { }); drawLog(); };
 
 /* ---------- 操作 ---------- */
-function show(v) { for (const s of document.querySelectorAll('main')) s.hidden = s.id !== v; for (const b of document.querySelectorAll('nav button')) b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (v !== 'vib') vbStop(true); else vbShow(); if (v === 'songs') { drawList(); drawBulk(); } if (v === 'log') drawLog(); if (v === 'result') requestAnimationFrame(drawOver); dirty = true; scrollTo(0, 0); }
+function show(v) { for (const s of document.querySelectorAll('main')) s.hidden = s.id !== v; for (const b of document.querySelectorAll('nav button')) b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (v !== 'sing') epEnd(); if (v !== 'vib') vbStop(true); else vbShow(); if (v === 'songs') { drawList(); drawBulk(); } if (v === 'log') drawLog(); if (v === 'result') requestAnimationFrame(drawOver); dirty = true; scrollTo(0, 0); }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => { if (batch && b.dataset.view !== 'sing') abortBatch('まとめて作るのを止めました。'); if (run && b.dataset.view !== 'sing') run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); show(b.dataset.view); };
 function knobs() {
   $('gvo').value = set.gvo; $('gvoO').textContent = set.gvo + '%'; $('vol').value = set.vol; $('volO').textContent = set.vol + '%'; $('tol').value = set.tol; $('spk').checked = set.spk; $('lag').value = set.lag; $('lagO').textContent = sec(set.lag);
@@ -695,7 +739,7 @@ async function redo(stemFile) {
 }
 $('redo').onclick = () => redo(); $('stem').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) redo(f); };
 addEventListener('keydown', e => { if (e.code !== 'Space' || $('sing').hidden || batch || !ready() || /INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(e.target.tagName)) return; e.preventDefault(); run ? stop() : start('play'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) vbStop(); if (document.hidden && batch) { abortBatch('画面が閉じたので止めました。続きから再開できます。'); return; } if (document.hidden && (run?.mic || run?.mode === 'cap')) run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { vbStop(); epEnd(); } if (document.hidden && batch) { abortBatch('画面が閉じたので止めました。続きから再開できます。'); return; } if (document.hidden && (run?.mic || run?.mode === 'cap')) run.mode === 'score' || run.mode === 'cap' ? stop() : halt(); });
 const ro = new ResizeObserver(() => { dirty = vbDirty = true; if (!$('result').hidden) drawOver(); }); ro.observe(document.body);
 const mo = new MutationObserver(colors); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', colors); document.fonts?.ready.then(() => dirty = true);
 

@@ -126,3 +126,4 @@ ol button{margin-top:6px}
 #vib ol{margin:0;padding-left:1.4em}
 #vbOut:empty{display:none}#vbOut h3{margin:6px 0 4px}#vbOut .big{font:400 40px/1.1 var(--sign);margin:0}
 #vbOut table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:10px}#vbOut th,#vbOut td{padding:4px 2px;text-align:right;border-bottom:1px solid var(--line)}#vbOut th{font-size:14px}#vbOut :is(th,td):first-child{text-align:left}#vbOut td button{padding:4px 10px}
+#epOut:empty,#epAct:empty{display:none}#epAct{display:grid;gap:8px;margin:10px 0}#epOut{font-weight:700}#epBox label{display:block;margin:14px 0}
